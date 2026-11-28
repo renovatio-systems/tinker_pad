@@ -18,6 +18,9 @@
 // heart is +10. Finishing a level pays 10 x the level number, +20 if no heart was lost, and
 // an accuracy bonus (crossbow bolts and sword swings that hit): 90% +30, 75% +20, 50% +10
 // (needs at least 5 shots). The level-clear screen shows all of it; SET carries on.
+// Skeletons can only be killed by Jimmy Bob's sword (crossbow bolts bounce off); ghosts and the
+// Mega Boss take either weapon. Sidekick hits are half as strong as Jimmy Bob's and can hurt
+// anything, skeletons included. From level 2 one random sidekick comes along.
 // Danger: skeletons swing their swords when close, ghosts touch you, and the
 // Mega Boss shoots snake poison darts. Five hearts; you are safe for a moment
 // after each hit.
@@ -33,6 +36,7 @@
 #include "font5x7.h"
 #include "ninja_art.h"
 #include "shop_art.h"
+#include "sidekick_art.h"
 #include "wallet.h"
 
 // ---- Layout ----------------------------------------------------------------
@@ -53,7 +57,12 @@
 #define GHOST_PAD  6                    // extra reach on each side when hitting a ghost
 #define BOSS_DRAW  90
 #define BOSS_FALLEN_H 30                // the boss lies this tall once beaten
-#define BOSS_HP    24
+#define HP_UNIT    2                    // hit points are counted in halves: Jimmy's hit is 2, a sidekick's is 1
+#define BOSS_HP    (24 * HP_UNIT)
+#define SKELETON_HP (3 * HP_UNIT)
+#define GHOST_HP   (2 * HP_UNIT)
+#define HIT_HERO   (1 * HP_UNIT)        // Jimmy Bob's crossbow bolt or sword swing
+#define HIT_SIDEKICK 1                  // a sidekick's laser, peel or poo: half as strong
 #define BOSS_LEVEL 10                   // level 10 is the big boss
 #define BOSS_X     336
 #define BOSS_Y     (GROUND_Y - BOSS_DRAW)
@@ -84,7 +93,6 @@
 #define COL_TEXT     RGB565(255, 255, 255)
 #define COL_DIM      RGB565(160, 200, 200)
 #define COL_GOLD     RGB565(255, 220, 40)
-#define COL_HEAD_OFF RGB565(40, 60, 60)
 #define COL_BAND     RGB565(6, 24, 28)
 #define COL_BLACK    RGB565(0, 0, 0)
 #define COL_LASER    RGB565(80, 240, 255)
@@ -171,6 +179,10 @@ static int lv_skel, lv_ghost;       // kills this level
 static int lv_streak, lv_streak_coins; // kills in a row without losing a heart, coins paid for them
 static int lv_lost_heart;           // 1 once a heart is lost this level
 static int lv_shots, lv_hits;       // bolts fired and swings made, and how many hit
+#define MAX_SPARKS 8
+#define SPARK_TICKS 12
+static struct { int x, y, t; } sparks[MAX_SPARKS];   // the pop where a sidekick's shot hit
+static int sword_hint_t, sword_hint_x, sword_hint_y; // "SWORD!" pops up when a bolt bounces off a skeleton
 static int swing_scored;            // this swing has already counted as a hit
 static int sum_level, sum_perfect, sum_acc_pct, sum_acc_bonus, sum_total; // sum_acc_pct is -1 if too few shots
 static int ticks;
@@ -255,6 +267,23 @@ static void spr(const uint16_t *img, int sw, int sh, int x, int y, int dw, int d
             if (flip) sx = sw - 1 - sx;
             uint16_t c = img[sy * sw + sx];
             if (c != NJ_KEY) strip[(py - strip_y0) * GAME_W + px] = c;
+        }
+    }
+}
+
+// Like spr(), but every pixel is turned into a dark grey: an "empty" version of the picture.
+static void spr_empty(const uint16_t *img, int sw, int sh, int x, int y, int dw, int dh) {
+    int ya = imax(y, strip_y0), yb = imin(y + dh, strip_y0 + strip_rows);
+    for (int py = ya; py < yb; py++) {
+        int sy = (py - y) * sh / dh;
+        for (int ox = 0; ox < dw; ox++) {
+            int px = x + ox;
+            if (px < 0 || px >= GAME_W) continue;
+            uint16_t c = img[sy * sw + ox * sw / dw];
+            if (c == NJ_KEY) continue;
+            int r = (c >> 11) << 3, g = ((c >> 5) & 63) << 2, b = (c & 31) << 3;
+            int l = (r + g + b) / 3 / 3 + 22;   // dark grey, with the outline still darker
+            strip[(py - strip_y0) * GAME_W + px] = RGB565(l, l + 6, l + 6);
         }
     }
 }
@@ -608,7 +637,7 @@ static void add_enemy(kind_t kind, int x, int y, int sp) {
     e->y = y;
     e->sp = sp;
     e->dir = -1;
-    e->hp = kind == K_BOSS ? BOSS_HP : kind == K_SKELETON ? 3 : 2;
+    e->hp = kind == K_BOSS ? BOSS_HP : kind == K_SKELETON ? SKELETON_HP : GHOST_HP;
     e->vx = 0;
     e->cool = 30 + rnd(40);
     e->vis_t = rnd(100);
@@ -647,6 +676,8 @@ static void start_level(int n) {
     lv_lost_heart = 0;
     lv_shots = lv_hits = 0;
     swing_scored = 0;
+    sword_hint_t = 0;
+    for (int i = 0; i < MAX_SPARKS; i++) sparks[i].t = 0;
     n_enemies = 0;
     spawn_next = 0;
     spawn_timer = 30;
@@ -664,10 +695,19 @@ static void start_level(int n) {
     swing_mask = 0;
     eagle_cool = 30;
     laser_t = 0;
-    // One sidekick from level 2 on (the banana); the big boss gets all three.
-    side_eagle = level == BOSS_LEVEL;
-    side_banana = level >= 2;
-    side_devil = level == BOSS_LEVEL;
+    // Sidekicks: none in level 1; from level 2 one at random, never the same as the level before;
+    // the big boss gets all three.
+    side_eagle = side_banana = side_devil = 0;
+    if (level == BOSS_LEVEL) {
+        side_eagle = side_banana = side_devil = 1;
+    } else if (level >= 2) {
+        static int last_pick = -1;
+        int pick = last_pick < 0 ? rnd(3) : (last_pick + 1 + rnd(2)) % 3;
+        last_pick = pick;
+        side_eagle = pick == 0;
+        side_banana = pick == 1;
+        side_devil = pick == 2;
+    }
     eagle_x = 4;
     eagle_y = GROUND_Y - FRIEND_DRAW; // starts at the bottom and flies up
     banana = (buddy_t){2, GROUND_Y - FRIEND_DRAW, 0, 0, 0, 40, armour_lives[equipped[1]]};
@@ -828,14 +868,14 @@ static void enemy_size(const enemy_t *e, int *w, int *h) {
     *h = s;
 }
 
-// Hurts an enemy. Returns 1 if it took the hit (a hidden ghost cannot be hurt).
+// Hurts an enemy by `amount` half-points. Returns 1 if it took the hit (a hidden ghost cannot be hurt).
 // Kills pay: skeleton 5, ghost 10, the Mega Boss 200. Every 5th kill in a row without
 // losing a heart pays a streak bonus.
-static int damage_enemy(int i) {
+static int damage_enemy(int i, int amount) {
     enemy_t *e = &enemies[i];
     if (!e->alive) return 0;
     if (e->kind == K_GHOST && e->vis_t >= GHOST_VIS) return 0; // a hidden ghost cannot be hurt
-    e->hp--;
+    e->hp -= amount;
     if (e->hp > 0) return 1;
     e->alive = 0;
     if (e->kind == K_BOSS) {
@@ -854,13 +894,15 @@ static int damage_enemy(int i) {
     return 1;
 }
 
-// The nearest visible enemy to the hero, or -1.
-static int find_target(void) {
+// The nearest visible enemy to the hero, or -1. The crossbow cannot hurt skeletons, so it
+// does not aim at them (`for_bolt`); the sidekicks still do.
+static int find_target(int for_bolt) {
     int best = -1, bestd = 1 << 30;
     for (int i = 0; i < n_enemies; i++) {
         enemy_t *e = &enemies[i];
         if (!e->alive) continue;
         if (e->kind == K_GHOST && e->vis_t >= GHOST_VIS) continue;
+        if (for_bolt && e->kind == K_SKELETON) continue;
         int d = iabs(e->x - hx);
         if (d < bestd) { bestd = d; best = i; }
     }
@@ -978,6 +1020,16 @@ static void update_enemies(void) {
     }
 }
 
+static void add_spark(int x, int y) {
+    for (int i = 0; i < MAX_SPARKS; i++) {
+        if (sparks[i].t > 0) continue;
+        sparks[i].x = x;
+        sparks[i].y = y;
+        sparks[i].t = SPARK_TICKS;
+        return;
+    }
+}
+
 static void update_projs(void) {
     for (int i = 0; i < MAX_PROJ; i++) {
         proj_t *p = &projs[i];
@@ -1006,7 +1058,18 @@ static void update_projs(void) {
             enemy_hit_box(e, &hx0, &hy0, &w, &h);
             if (px >= hx0 && px < hx0 + w && py >= hy0 && py < hy0 + h) {
                 p->on = 0;
-                if (damage_enemy(k) && p->kind == PJ_BOLT) lv_hits++;   // only Jimmy Bob's bolts count
+                if (p->kind == PJ_BOLT) {
+                    if (e->kind == K_SKELETON) {   // the crossbow cannot hurt a skeleton: it needs the sword
+                        sword_hint_t = 24;
+                        sword_hint_x = e->x + w / 2;
+                        sword_hint_y = e->y;
+                    } else if (damage_enemy(k, HIT_HERO)) {
+                        lv_hits++;                 // only Jimmy Bob's bolts count for accuracy
+                    }
+                } else {
+                    damage_enemy(k, HIT_SIDEKICK); // peels and poo
+                    add_spark(px, py);
+                }
                 break;
             }
         }
@@ -1058,7 +1121,7 @@ static void sword_hits(void) {
         enemy_hit_box(e, &bx, &by, &w, &h);
         if (overlap(x0, hy + 8, 46, 48, bx, by, w, h)) {
             swing_mask |= 1u << i;
-            if (damage_enemy(i) && !swing_scored) {   // a swing counts once, however many it hits
+            if (damage_enemy(i, HIT_HERO) && !swing_scored) {   // a swing counts once, however many it hits
                 swing_scored = 1;
                 lv_hits++;
             }
@@ -1112,7 +1175,7 @@ static void update_eagle(int ex) {
 static void update_friends(void) {
     if (eagle_cool > 0) eagle_cool--;
     if (laser_t > 0) laser_t--;
-    int target = find_target();
+    int target = find_target(0);
     int ex = hx;
     if (target >= 0) {
         enemy_t *e = &enemies[target];
@@ -1135,7 +1198,7 @@ static void update_friends(void) {
         laser_y0 = eagle_y + FRIEND_DRAW / 2;
         laser_x1 = tx;
         laser_y1 = ty;
-        damage_enemy(target);
+        damage_enemy(target, HIT_SIDEKICK);
         eagle_cool = 40;
     }
     if (side_banana && banana.shot == 0) {
@@ -1179,6 +1242,9 @@ static void update_play(uint8_t held, uint8_t pressed) {
 
     // MID attacks with the weapon in hand. The crossbow fires at the nearest enemy (leading
     // it); the sword swings in front of Jimmy Bob. A press during a cooldown waits.
+    if (sword_hint_t > 0) sword_hint_t--;
+    for (int i = 0; i < MAX_SPARKS; i++)
+        if (sparks[i].t > 0) sparks[i].t--;
     if (bolt_cool > 0) bolt_cool--;
     if (swing_cool > 0) swing_cool--;
     if (swing_t > 0) {
@@ -1198,7 +1264,7 @@ static void update_play(uint8_t held, uint8_t pressed) {
     if (attack_pending && weapon == W_CROSSBOW) {
         int sx = hx + HERO_DRAW - 8, sy = hy + 30;
         int tx = sx + facing * 400, ty = sy;
-        int target = find_target();
+        int target = find_target(1);
         if (target >= 0) {
             enemy_t *e = &enemies[target];
             int w, h;
@@ -1364,7 +1430,7 @@ static void draw_hud(void) {
     if (max_hp <= 6) {   // more hearts would run into the title: show a number instead
         for (int i = 0; i < max_hp; i++) {
             if (i < hero_hp) spr(nj_heart, NJ_HEART_W, NJ_HEART_H, 8 + i * 26, 10, 22, 22, 0);
-            else fill(8 + i * 26, 10, 22, 22, COL_HEAD_OFF);
+            else spr_empty(nj_heart, NJ_HEART_W, NJ_HEART_H, 8 + i * 26, 10, 22, 22);   // a lost heart stays as a grey outline
         }
     } else {
         snprintf(buf, sizeof buf, "HP %d", hero_hp);
@@ -1424,7 +1490,7 @@ static void draw_enemies(void) {
         } else {
             spr(nj_mega_boss, NJ_MEGA_BOSS_W, NJ_MEGA_BOSS_H, e->x, e->y, BOSS_DRAW, BOSS_DRAW, 0);
         }
-        draw_health(e->x, e->y, w, e->hp, e->kind == K_BOSS ? BOSS_HP : 2);
+        draw_health(e->x, e->y, w, e->hp, e->kind == K_BOSS ? BOSS_HP : e->kind == K_SKELETON ? SKELETON_HP : GHOST_HP);
     }
 }
 
@@ -1437,12 +1503,11 @@ static void draw_projs(void) {
         case PJ_BOLT:
             spr(nj_fire_bolt, NJ_FIRE_BOLT_W, NJ_FIRE_BOLT_H, px - 20, py - 20, 40, 40, p->vx < 0);
             break;
-        case PJ_PEEL:
-            fill(px - 5, py - 3, 10, 3, COL_PEEL);
-            fill(px - 3, py, 6, 3, COL_PEEL);
+        case PJ_PEEL:   // spins as it flies
+            spr(sk_peel[(ticks / 3) & 3], SK_SIZE, SK_SIZE, px - 16, py - 16, 32, 32, 0);
             break;
-        case PJ_POO:
-            disc(px, py, 5, COL_POO);
+        case PJ_POO:    // tumbles
+            spr(sk_poo[(ticks / 4) & 3], SK_SIZE, SK_SIZE, px - 15, py - 15, 30, 30, 0);
             break;
         case PJ_DART:
             line(px - 6, py - 2, px + 2, py, COL_DART);
@@ -1451,8 +1516,38 @@ static void draw_projs(void) {
     }
 }
 
+// The eagle's laser: the beam picture is repeated along the line from (x0, y0) to (x1, y1),
+// BEAM_THICK pixels across.
+#define BEAM_THICK 12
+static void draw_beam(int x0, int y0, int x1, int y1) {
+    int dx = x1 - x0, dy = y1 - y0;
+    int len = imax(iabs(dx), iabs(dy)) + imin(iabs(dx), iabs(dy)) / 2;
+    if (len == 0) return;
+    for (int t = 0; t <= len; t++) {
+        int cx = x0 + dx * t / len, cy = y0 + dy * t / len;
+        int u = t % SK_BEAM_W;
+        for (int k = -BEAM_THICK / 2; k < BEAM_THICK / 2; k++) {
+            int px = cx - dy * k / len, py = cy + dx * k / len;
+            if (px < 0 || px >= GAME_W || py < strip_y0 || py >= strip_y0 + strip_rows) continue;
+            uint16_t c = sk_beam_0[((k + BEAM_THICK / 2) * SK_BEAM_H / BEAM_THICK) * SK_BEAM_W + u];
+            if (c != NJ_KEY) strip[(py - strip_y0) * GAME_W + px] = c;
+        }
+    }
+}
+
 static void draw_laser(void) {
-    if (laser_t > 0) line(laser_x0, laser_y0, laser_x1, laser_y1, COL_LASER);
+    if (laser_t > 0) {
+        draw_beam(laser_x0, laser_y0, laser_x1, laser_y1);
+        int left = laser_x1 < laser_x0;
+        spr(sk_muzzle_0, SK_SIZE, SK_SIZE, laser_x0 - 18, laser_y0 - 18, 36, 36, left);
+        spr(sk_impact_0, SK_SIZE, SK_SIZE, laser_x1 - 22, laser_y1 - 22, 44, 44, 0);
+    }
+    for (int i = 0; i < MAX_SPARKS; i++) {   // the pop where a peel or poo hit
+        if (sparks[i].t <= 0) continue;
+        int frame = (SPARK_TICKS - sparks[i].t) * 4 / SPARK_TICKS;
+        spr(sk_spark[frame], SK_SIZE, SK_SIZE, sparks[i].x - 20, sparks[i].y - 20, 40, 40, 0);
+    }
+    if (sword_hint_t > 0) text(sword_hint_x - 30, sword_hint_y - 26, "SWORD!", COL_GOLD, 2);
 }
 
 static void draw_hero(void) {
