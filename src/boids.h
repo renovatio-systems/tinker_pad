@@ -27,7 +27,7 @@ typedef double breal;
 typedef float breal;
 #endif
 
-#define BOIDS_MAX 24          /* largest flock (birds) */
+#define BOIDS_MAX 40          /* largest flock (the lake has 24 birds and up to 40 fish) */
 #define BOIDS_DT  ((breal)(1.0 / 60.0))
 
 typedef struct {
@@ -40,6 +40,7 @@ typedef struct {
     breal period, cx, a, cy, b, c;
     breal margin, left, right, top, bottom;
     breal flee_radius, flee_down;
+    breal lead_r;                 /* with lead_on: how far from the leader each one stays */
 } boids_cfg_t;
 
 typedef struct {
@@ -58,6 +59,11 @@ typedef struct {
     uint8_t threat_on;
     breal threat_x, threat_y;
     uint64_t rand;
+    /* Added for the game (the original has none of this; the defaults leave the sim unchanged) */
+    uint8_t alive[BOIDS_MAX];     /* 0 = gone: not simulated, not drawn */
+    uint8_t dive[BOIDS_MAX];      /* 1 = the game flies this one by hand (it sets vx, vy) */
+    uint8_t lead_on;              /* 1 = follow the leader point instead of the orbit */
+    breal lead_x, lead_y, lead_vx, lead_vy;
 } flock_t;
 
 typedef struct {

@@ -69,6 +69,16 @@ typedef struct { breal x, y, vx, vy; } goal_t;
 
 static goal_t goal(const flock_t *f, int i, breal t) {
     const boids_cfg_t *c = f->cfg;
+    if (f->lead_on) {   /* follow the game's leader point: a loose blob around it */
+        breal wob = TAU * f->wob_k[i] * fposmod(t, 12) / 12;
+        breal r = c->lead_r * f->space[i];
+        goal_t g;
+        g.x = f->lead_x + r * COS(f->wob_px[i]) + c->wander * SIN(wob + f->wob_px[i]);
+        g.y = f->lead_y + (breal)0.5 * r * SIN(f->wob_py[i]) + c->wander * SIN(wob + f->wob_py[i]);
+        g.vx = f->lead_vx;
+        g.vy = f->lead_vy;
+        return g;
+    }
     breal w = TAU / c->period;
     breal u = w * fposmod(t - f->lag[i], c->period);
     breal cu = COS(u), su = SIN(u);
@@ -118,7 +128,11 @@ void flock_init(flock_t *f, const boids_cfg_t *cfg, breal t0) {
         f->left[i] = 0;
         f->since[i] = 12;
         f->pitch[i] = 0;
+        f->alive[i] = 1;
+        f->dive[i] = 0;
     }
+    f->lead_on = 0;
+    f->lead_x = f->lead_y = f->lead_vx = f->lead_vy = 0;
 }
 
 void flock_step(flock_t *f, breal t, breal dt) {
@@ -129,6 +143,8 @@ void flock_step(flock_t *f, breal t, breal dt) {
     breal ox, oy;
 
     for (int i = 0; i < n; i++) {
+        if (!f->alive[i]) continue;
+        if (f->dive[i]) { f->ax[i] = f->ay[i] = 0; f->scared[i] = 0; continue; }   /* flown by the game */
         int cnt = 0, close = 0;
         breal avx = 0, avy = 0, cx = 0, cy = 0, sx = 0, sy = 0;
         const breal rs = c->sep_radius * f->space[i];
@@ -136,7 +152,7 @@ void flock_step(flock_t *f, breal t, breal dt) {
         const breal pxi = f->px[i], pyi = f->py[i];
 
         for (int j = 0; j < n; j++) {        /* 24*23 = 552 checks per tick */
-            if (j == i) continue;
+            if (j == i || !f->alive[j]) continue;
             breal dx = pxi - f->px[j], dy = pyi - f->py[j];
             breal d2 = dx * dx + dy * dy;
             if (d2 < r2) {
@@ -194,6 +210,12 @@ void flock_step(flock_t *f, breal t, breal dt) {
         f->ay[i] = fy;
     }
     for (int i = 0; i < n; i++) {           /* move everyone after all forces are known */
+        if (!f->alive[i]) continue;
+        if (f->dive[i]) {                   /* the game set its velocity: just move it */
+            f->px[i] += f->vx[i] * dt;
+            f->py[i] += f->vy[i] * dt;
+            continue;
+        }
         f->vx[i] += f->ax[i] * dt;
         f->vy[i] += f->ay[i] * dt;
         breal sp = S(f->vx[i] * f->vx[i] + f->vy[i] * f->vy[i]);
