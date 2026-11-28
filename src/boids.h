@@ -27,7 +27,7 @@ typedef double breal;
 typedef float breal;
 #endif
 
-#define BOIDS_MAX 40          /* largest flock (the lake has 24 birds and up to 40 fish) */
+#define BOIDS_MAX 50          /* largest flock (the lake has 24 birds and up to 50 fish) */
 #define BOIDS_DT  ((breal)(1.0 / 60.0))
 
 typedef struct {

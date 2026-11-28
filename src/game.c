@@ -12,10 +12,11 @@
 //            (10 points, +5 for each extra fish in the same dive). A bird that misses is lost.
 //            No birds left: game over.
 //   Fish:    AI swallows swoop at your school. Hold MID to dive deep, out of their reach; it
-//            uses your breath bar. A swoop that catches nothing costs the swallows 2 birds and
-//            adds 2 fish to your school; a swoop that catches fish loses you those fish and
-//            brings 1 swallow back. A long pause between swoops also adds fish. You win when the
-//            swallows run out or the school reaches 40 fish. No fish left: game over.
+//            uses your air (AIR FULL / AIR EMPTY). A swoop that catches nothing costs the swallows 2 birds and
+//            adds 6 fish to your school; a swoop that catches fish just loses you those fish (the
+//            swallows never gain birds). A long pause between swoops also adds fish. You start
+//            with 30 fish and win when the swallows run out or the school reaches 50. No fish
+//            left: game over.
 //
 // The lake scene is 480 x 268 px; it sits LAKE_OY px down the 480 x 320 screen with more
 // sky above and water below. The background is static, so the kit only resends the
@@ -47,7 +48,6 @@ static const int SURF = LAKE_SURFACE + LAKE_OY;  // screen row of the water surf
 
 static const uint16_t C_FAR = RGB(196, 150, 146);
 static const uint16_t C_NEAR = RGB(92, 84, 104);
-static const uint16_t C_SURF = RGB(222, 234, 222);
 static const uint16_t C_BIRD = RGB(44, 40, 72);
 static const uint16_t C_THROAT = RGB(196, 72, 56);
 static const uint16_t C_BELLY = RGB(232, 224, 214);
@@ -258,10 +258,10 @@ static int grand(int n) {
 #define BREATH_RECOVER_S   3.0f
 #define FISH_RESPAWN_TICKS 240    // boids mode: a caught fish comes back after 4 s
 #define AI_WHIFF_LOSS      2      // fish mode: a swoop that catches nothing costs the swallows this many birds...
-#define AI_WHIFF_FISH      2      // ...and brings this many fish to your school
-#define AI_HIT_GAIN        1      // fish mode: a swoop that catches fish brings this many birds back
-#define FISH_START        20      // the school you start with
-#define FISH_MAX          40      // fish mode: the school never grows past this
+#define AI_WHIFF_FISH      6      // ...and brings this many fish to your school
+#define FISH_START_BOIDS  20      // boids mode: the school the lake keeps
+#define FISH_START        30      // fish mode: the school you start with
+#define FISH_MAX          50      // fish mode: the school never grows past this (and filling it wins)
 #define IDLE_START_S       5.0f   // fish mode: the swallows have not attacked for this long and the school starts to grow...
 #define IDLE_EVERY_S       2.0f   // ...by one fish this often
 
@@ -270,7 +270,7 @@ static int dive_on, dive_catches, dive_cool;
 static float taken_x[BOIDS_MAX], taken_y[BOIDS_MAX];   // fish caught in this dive: late birds can still overlap them
 static uint8_t bstate[BOIDS_MAX];   // 0 flying, 1 diving, 2 climbing back
 static int respawn_t[BOIDS_MAX];    // boids mode: ticks until a caught fish returns
-static int fish_pop = FISH_START;   // boids mode: how many fish the school keeps (caught ones swim back in)
+static int fish_pop = FISH_START_BOIDS;   // boids mode: how many fish the school keeps (caught ones swim back in)
 static float idle_t, idle_add_t;      // fish mode: seconds since the swallows last dived, and since the last fish was added
 static boids_cfg_t fish_base;         // the fish settings, with room for FISH_MAX fish
 static int threat_t;                // boids mode: fish scatter for this many ticks after a strike
@@ -358,21 +358,6 @@ static void ai_lose_birds(int n) {
     }
 }
 
-// Fish mode: `n` birds join the swallows again, near their leader, up to the full flock.
-static void ai_gain_birds(int n) {
-    flock_t *b = &lake.birds;
-    for (int i = 0; i < b->n && n > 0; i++) {
-        if (b->alive[i]) continue;
-        b->alive[i] = 1;
-        b->dive[i] = 0;
-        bstate[i] = 0;
-        b->px[i] = ai_x + (float)grand(40) - 20.0f;
-        b->py[i] = 70.0f + (float)grand(30);
-        b->vx[i] = b->vy[i] = 0;
-        n--;
-    }
-}
-
 // A bird reaches the water: it catches a fish it overlaps, or misses.
 static void strike(int i) {
     flock_t *b = &lake.birds, *fi = &lake.fish;
@@ -419,7 +404,7 @@ static void strike(int i) {
 }
 
 // Fish mode: the AI's swoop is over. Caught nothing: the swallows lose birds and the school grows.
-// Caught fish: a swallow comes back, and those fish are gone.
+// Caught fish: those fish are gone (no swallows are added).
 static void swoop_result(void) {
     char a[40];
     if (dive_catches == 0) {
@@ -430,8 +415,7 @@ static void swoop_result(void) {
         snprintf(a, sizeof a, "-%d SWALLOWS  +%d FISH", lost, AI_WHIFF_FISH);
         set_msg("SWOOP MISSED!", a, 1);
     } else {
-        ai_gain_birds(AI_HIT_GAIN);
-        snprintf(a, sizeof a, "%d FISH LOST  +%d SWALLOW", dive_catches, AI_HIT_GAIN);
+        snprintf(a, sizeof a, "%d FISH LOST", dive_catches);
         set_msg("FISH CAUGHT!", a, 0);
     }
 }
@@ -529,7 +513,7 @@ static void start_game(void) {
     dive_on = 0;
     dive_catches = 0;
     dive_cool = 0;
-    fish_pop = FISH_START;
+    fish_pop = FISH_START_BOIDS;
     fish_won = 0;
     msg_t = 0;
     idle_t = idle_add_t = 0;
@@ -554,6 +538,13 @@ static void start_game(void) {
     }
     b->cfg = &cfg_birds;
     fi->cfg = &cfg_fish;
+    if (!play_birds)            // fish mode starts with a bigger school: wake the spare fish next to the others
+        for (int j = FISH_START_BOIDS; j < FISH_START; j++) {
+            fi->alive[j] = 1;
+            fi->px[j] = fish_centre_x() + (float)grand(60) - 30.0f;
+            fi->py[j] = 206.0f + (float)grand(16) - 8.0f;
+            fi->vx[j] = fi->vy[j] = 0;
+        }
 
     // Whoever is not the player is driven by the game: both flocks follow a leader point.
     b->lead_on = 1;
@@ -582,9 +573,9 @@ void game_init(void) {
     build_background();
     lake_init(&lake, 0.0f, NULL);
     fish_base = BOIDS_FISH;
-    fish_base.count = FISH_MAX;                 // 40 slots: the first 20 swim, the rest are spares
+    fish_base.count = FISH_MAX;                 // 50 slots: the first 20 swim, the rest are spares
     flock_init(&lake.fish, &fish_base, 0.0f);
-    for (int i = FISH_START; i < FISH_MAX; i++) lake.fish.alive[i] = 0;
+    for (int i = FISH_START_BOIDS; i < FISH_MAX; i++) lake.fish.alive[i] = 0;
     for (int k = 0; k < WARMUP_STEPS; k++) lake_step(&lake, BOIDS_DT);
     last_us = time_us_64();
     acc_us = 0;
@@ -738,6 +729,11 @@ void game_update(uint8_t held, uint8_t pressed) {
 }
 
 // ---------------------------------------------------------------------------- drawing
+// Half of each of two RGB565 colours, added: a 50% blend.
+static inline uint16_t blend(uint16_t a, uint16_t b) {
+    return (uint16_t)(((a & 0xF7DE) >> 1) + ((b & 0xF7DE) >> 1));
+}
+
 static void draw_scene(uint16_t *buf, int y0, int rows) {
     for (int r = 0; r < rows; r++) {
         int y = y0 + r;
@@ -746,7 +742,13 @@ static void draw_scene(uint16_t *buf, int y0, int rows) {
             uint16_t s = sky_row[y];
             for (int x = 0; x < GAME_W; x++) row[x] = y >= far_top[x] ? C_FAR : s;
         } else if (y == SURF) {
-            for (int x = 0; x < GAME_W; x++) row[x] = C_SURF;
+            // The waterline: no bright stripe, just the row above blended with the water below.
+            uint16_t w = water_row[y], d = deep_row[y];
+            int edge = 150;
+            for (int x = 0; x < GAME_W; x++) {
+                uint16_t above = SURF - 1 >= near_top[x] ? C_NEAR : SURF - 1 >= far_top[x] ? C_FAR : sky_row[SURF - 1];
+                row[x] = blend(above, x < edge ? d : w);
+            }
         } else {
             uint16_t w = water_row[y], d = deep_row[y];
             int edge = 150 - (y - SURF) / 2;              // deep water on the left
@@ -829,9 +831,8 @@ static void draw_play_extras(uint16_t *buf, int y0, int rows) {
         text_o(buf, y0, rows, GAME_W - 6 - text_w(line, 2), 4, line, RGB(255, 230, 80), 2);
         snprintf(line, sizeof line, "SWALLOWS %d", count_alive(&lake.birds));
         text_o(buf, y0, rows, GAME_W - 6 - text_w(line, 1), 22, line, RGB(255, 255, 255), 1);
-        frame_r(buf, y0, rows, 6, 22, 104, 9, 1, RGB(255, 255, 255));
-        fillr(buf, y0, rows, 7, 23, (int)(102.0f * breath), 7, exhausted ? RGB(220, 60, 50) : RGB(90, 220, 255));
-        text_o(buf, y0, rows, 116, 23, exhausted ? "OUT OF BREATH" : "BREATH: HOLD MID", RGB(255, 255, 255), 1);
+        // Just a label, so the score area hardly ever changes: AIR FULL, or AIR EMPTY while recovering.
+        text_o(buf, y0, rows, 6, 22, exhausted ? "AIR EMPTY" : "AIR FULL", exhausted ? RGB(255, 110, 100) : RGB(120, 240, 255), 2);
     }
 }
 
