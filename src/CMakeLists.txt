@@ -1,4 +1,7 @@
-add_executable(tinker_pad main.c game.c input.c led.c)
+add_executable(tinker_pad main.c game.c input.c led.c doom_fire.c)
+
+# Doom fire grid: 480 x 320 screen / 4 pixels per cell
+target_compile_definitions(tinker_pad PRIVATE FIRE_WIDTH=120 FIRE_HEIGHT=80)
 
 pico_generate_pio_header(tinker_pad ${CMAKE_CURRENT_LIST_DIR}/ws2812.pio)
 
