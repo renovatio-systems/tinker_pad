@@ -16,7 +16,8 @@
 //            adds 6 fish to your school; a swoop that catches fish just loses you those fish (the
 //            swallows never gain birds). A long pause between swoops also adds fish. You start
 //            with 30 fish and win when the swallows run out or the school reaches 50. No fish
-//            left: game over.
+//            left: game over. Score: 50 for each swoop you dodge, 100 for winning.
+//   Both modes show the same score area: your count, a status line, SCORE, the other side.
 //
 // The lake scene is 480 x 268 px; it sits LAKE_OY px down the 480 x 320 screen with more
 // sky above and water below. The background is static, so the kit only resends the
@@ -257,6 +258,8 @@ static int grand(int n) {
 #define BREATH_SECONDS     2.0f
 #define BREATH_RECOVER_S   3.0f
 #define FISH_RESPAWN_TICKS 240    // boids mode: a caught fish comes back after 4 s
+#define DODGE_POINTS      50      // fish mode: score for a swoop that catches nothing
+#define WIN_POINTS       100      // fish mode: score for winning
 #define AI_WHIFF_LOSS      2      // fish mode: a swoop that catches nothing costs the swallows this many birds...
 #define AI_WHIFF_FISH      6      // ...and brings this many fish to your school
 #define FISH_START_BOIDS  20      // boids mode: the school the lake keeps
@@ -412,7 +415,8 @@ static void swoop_result(void) {
         ai_lose_birds(AI_WHIFF_LOSS);
         int lost = before - count_alive(&lake.birds);
         fish_add(AI_WHIFF_FISH);
-        snprintf(a, sizeof a, "-%d SWALLOWS  +%d FISH", lost, AI_WHIFF_FISH);
+        score += DODGE_POINTS;
+        snprintf(a, sizeof a, "-%d SWALLOWS  +%d FISH  +%d", lost, AI_WHIFF_FISH, DODGE_POINTS);
         set_msg("SWOOP MISSED!", a, 1);
     } else {
         snprintf(a, sizeof a, "%d FISH LOST", dive_catches);
@@ -684,7 +688,11 @@ static void play_step(uint8_t held, uint8_t pressed) {
     // game over
     if (play_birds && count_alive(b) == 0) gstate = G_OVER;
     if (!play_birds && count_alive(fi) == 0 && fish_pending() == 0) gstate = G_OVER;
-    if (!play_birds && gstate == G_PLAY && (count_alive(b) == 0 || count_alive(fi) >= FISH_MAX)) { gstate = G_OVER; fish_won = 1; }
+    if (!play_birds && gstate == G_PLAY && (count_alive(b) == 0 || count_alive(fi) >= FISH_MAX)) {
+        gstate = G_OVER;
+        fish_won = 1;
+        score += WIN_POINTS;
+    }
     if (gstate == G_OVER)
         for (int i = 0; i < b->n; i++) b->dive[i] = 0;
 }
@@ -818,22 +826,18 @@ static void draw_play_extras(uint16_t *buf, int y0, int rows) {
         text_centre_o(buf, y0, rows, 46, msg1, c, 3);
         text_centre_o(buf, y0, rows, 74, msg2, RGB(255, 255, 255), 2);
     }
+    // The score area is the same in both modes: your own count, a status line, the score, the other side.
+    snprintf(line, sizeof line, "%s %d", play_birds ? "BIRDS" : "FISH", count_alive(play_birds ? &lake.birds : &lake.fish));
+    text_o(buf, y0, rows, 6, 4, line, RGB(255, 255, 255), 2);
+    snprintf(line, sizeof line, "SCORE %d", score);
+    text_o(buf, y0, rows, GAME_W - 6 - text_w(line, 2), 4, line, RGB(255, 230, 80), 2);
     if (play_birds) {
-        snprintf(line, sizeof line, "BIRDS %d", count_alive(&lake.birds));
-        text_o(buf, y0, rows, 6, 4, line, RGB(255, 255, 255), 2);
-        snprintf(line, sizeof line, "SCORE %d", score);
-        text_o(buf, y0, rows, GAME_W - 6 - text_w(line, 2), 4, line, RGB(255, 230, 80), 2);
-        if (!dive_on && dive_cool == 0) text_o(buf, y0, rows, 6, 22, "MID: DIVE", RGB(255, 230, 80), 1);
+        if (!dive_on && dive_cool == 0) text_o(buf, y0, rows, 6, 22, "MID: DIVE", RGB(255, 230, 80), 2);
     } else {
-        snprintf(line, sizeof line, "FISH %d", count_alive(&lake.fish));
-        text_o(buf, y0, rows, 6, 4, line, RGB(255, 255, 255), 2);
-        snprintf(line, sizeof line, "TIME %d", (int)elapsed);
-        text_o(buf, y0, rows, GAME_W - 6 - text_w(line, 2), 4, line, RGB(255, 230, 80), 2);
-        snprintf(line, sizeof line, "SWALLOWS %d", count_alive(&lake.birds));
-        text_o(buf, y0, rows, GAME_W - 6 - text_w(line, 1), 22, line, RGB(255, 255, 255), 1);
-        // Just a label, so the score area hardly ever changes: AIR FULL, or AIR EMPTY while recovering.
         text_o(buf, y0, rows, 6, 22, exhausted ? "AIR EMPTY" : "AIR FULL", exhausted ? RGB(255, 110, 100) : RGB(120, 240, 255), 2);
     }
+    snprintf(line, sizeof line, "%s %d", play_birds ? "FISH" : "SWALLOWS", count_alive(play_birds ? &lake.fish : &lake.birds));
+    text_o(buf, y0, rows, GAME_W - 6 - text_w(line, 1), 22, line, RGB(255, 255, 255), 1);
 }
 
 static void draw_select(uint16_t *buf, int y0, int rows) {
@@ -866,14 +870,12 @@ static void draw_over(uint16_t *buf, int y0, int rows) {
     fillr(buf, y0, rows, 70, 84, 340, 140, RGB(8, 20, 30));
     frame_r(buf, y0, rows, 70, 84, 340, 140, 3, RGB(255, 214, 40));
     text_centre(buf, y0, rows, 96, fish_won ? "FISH WIN!" : "GAME OVER", fish_won ? RGB(120, 240, 255) : RGB(255, 255, 255), 4);
-    if (play_birds) snprintf(line, sizeof line, "SCORE %d", score);
-    else if (fish_won) snprintf(line, sizeof line, count_alive(&lake.birds) == 0 ? "THE SWALLOWS GAVE UP" : "THE LAKE IS FULL OF FISH");
-    else snprintf(line, sizeof line, "SURVIVED %d SECONDS", (int)elapsed);
-    text_centre(buf, y0, rows, 132, line, RGB(255, 214, 40), 2);
     if (fish_won) {
-        snprintf(line, sizeof line, "%d FISH, %d SECONDS", count_alive(&lake.fish), (int)elapsed);
-        text_centre(buf, y0, rows, 154, line, RGB(255, 255, 255), 2);
+        snprintf(line, sizeof line, count_alive(&lake.birds) == 0 ? "THE SWALLOWS GAVE UP" : "THE LAKE IS FULL OF FISH");
+        text_centre(buf, y0, rows, 132, line, RGB(255, 214, 40), 2);
     }
+    snprintf(line, sizeof line, "SCORE %d", score);
+    text_centre(buf, y0, rows, fish_won ? 154 : 140, line, RGB(255, 255, 255), 2);
     text_centre(buf, y0, rows, 182, "RST: MENU", RGB(170, 200, 210), 2);
     text_centre(buf, y0, rows, 200, "SET: PLAY AGAIN", RGB(170, 200, 210), 2);
 }
