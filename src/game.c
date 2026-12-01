@@ -239,7 +239,7 @@ static const char *const hero_name[2] = {"JAGUAR", "BEAR"};        // the bear s
 static const int hero_price[2] = {0, 500};
 static const char *const world_name[3] = {"RACE TRACK", "TOWN", "VILLAGE"};
 
-static int car_sel, ham_sel, hero_sel, bg_sel; // what is worn
+static int car_sel, ham_sel, hero_sel, bg_sel; // what is selected
 static uint8_t car_owned[4] = {1, 0, 0, 0};
 static uint8_t ham_owned[2] = {1, 0};
 static uint8_t hero_owned[2] = {1, 0};
@@ -377,8 +377,8 @@ static void walk(int dx, int dy) {
 }
 
 // ---- Shop ------------------------------------------------------------------------------
-// After a level the shop sells what the jaguar drives, wields and wears in the next one. UP / DOWN
-// pick a tab on the left, LEFT / RIGHT look through that tab's items, SET buys (and wears) the
+// After a level the shop sells what the jaguar drives, and wields in the next one. UP / DOWN
+// pick a tab on the left, LEFT / RIGHT look through that tab's items, SET buys (and selects) the
 // item on show, and the GO tab starts the next level. What is bought is kept until the board is
 // powered off.
 
@@ -422,7 +422,7 @@ static void enter_shop(void) {
     shop_changed = 1;
 }
 
-// SET: buy the item on show if it is not owned yet, then wear it. On the GO tab, start the next level.
+// SET: buy the item on show if it is not owned yet, then select it. On the GO tab, start the next level.
 static void shop_action(void) {
     int t = shop_tab, i = shop_idx[t];
     if (t == T_GO) {
@@ -886,10 +886,10 @@ static void shop_draw(void) {
         line = "NOT ENOUGH";
         col = COL_RED;
     } else if (*tab_sel(t) == i) {
-        line = "WORN";
+        line = "SELECTED";
         col = COL_GREEN;
     } else if (item_owned(t, i)) {
-        line = "SET TO WEAR";
+        line = "SET TO SELECT";
     } else {
         snprintf(buf, sizeof buf, "$%d  SET TO BUY", item_price(t, i));
         line = buf;

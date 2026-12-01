@@ -29,5 +29,5 @@ The jaguar is the hero and carries the hammer. The enemies are the gorillas, and
 | SET (end screen) | Go to the shop, or retry |
 | UP / DOWN (shop) | Pick a tab: CAR, HAMMER, HERO, WORLD or GO! |
 | LEFT / RIGHT (shop) | Look through the items in the tab |
-| SET (shop) | Buy and wear the item on show, or start the next level on the GO! tab |
+| SET (shop) | Buy and select the item on show, or start the next level on the GO! tab |
 | RST | Back to the title |
