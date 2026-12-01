@@ -30,7 +30,7 @@
 #define FB_REACH_BIG   128
 #define COCOA_FRAMES     150    // the bigger fireballs last 5 s
 #define FB_SCALE         2.2f   // how big the fireball is drawn, as a multiple of its picture
-#define FB_SCALE_BIG     3.0f
+#define FB_SCALE_BIG     2.2f   // with the cocoa the fireballs are the same size, there are just three of them
 #define SHAKE_FRAMES     5      // the screen shake and the red flash when a heart is lost (the whole world is redrawn for these, so keep
 #define FLASH_FRAMES     6      // them short or the frame rate dips)
 
