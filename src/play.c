@@ -1,0 +1,501 @@
+// The game: see play.h. Every number you might want to tune is a #define in the next block.
+
+#include "play.h"
+
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "dirty.h"
+#include "game.h"
+#include "gfx.h"
+#include "pico/stdlib.h"
+#include "sprites.h"
+
+// ---- Tuning ------------------------------------------------------------------------------------------
+#define HEARTS_MAX       3
+#define SCORE_PER_ELF    10
+#define COMBO_FRAMES     45     // a hit this soon after the last one (1.5 s) adds to the combo
+#define COMBO_MAX        5
+
+#define SPEED_START      4.0f   // road scroll, in pixels a frame
+#define SPEED_MIN        1.5f
+#define SPEED_MAX        9.0f
+#define SPEED_STEP       0.12f  // how fast LEFT / RIGHT change it, a frame
+
+#define SWING_FRAMES     9      // 0.3 s from the start of one swing to the next
+#define CANE_REACH       78     // pixels in front of the bike
+#define CANE_REACH_BIG   128
+#define COCOA_FRAMES     150    // the bigger swing lasts 5 s
+#define SHAKE_FRAMES     5      // the screen shake and the red flash when a heart is lost (the whole world is redrawn for these, so keep
+#define FLASH_FRAMES     6      // them short or the frame rate dips)
+
+#define SPAWN_START_S    1.7f   // seconds between elves at the start...
+#define SPAWN_MIN_S      0.45f  // ...and, when the game is as hard as it gets
+#define RAMP_S           120.0f // seconds for the difficulty to reach its top
+#define WALKER_SPEED     0.7f   // an elf's own pace toward Santa, pixels a frame, at the start...
+#define WALKER_SPEED_TOP 1.2f   // ...and at the top
+#define RUNNER_SPEED     1.8f
+#define RUNNER_SPEED_TOP 3.0f
+#define RUNNER_CHANCE    0.10f  // share of elves that run, at the start and at the top
+#define RUNNER_CHANCE_TOP 0.45f
+#define HELMET_CHANCE    0.05f  // share that wear a gift-box helmet (two hits), at the start and at the top
+#define HELMET_CHANCE_TOP 0.25f
+#define PICKUP_EVERY_MIN_S 8.0f // a cookie or a cocoa turns up every so often
+#define PICKUP_EVERY_MAX_S 14.0f
+
+// ---- The road ----------------------------------------------------------------------------------------
+#define LANES 3
+#define ROAD_TOP 158
+#define LANE_H 44
+#define LANE_FEET(l) (ROAD_TOP + LANE_H * (l) + LANE_H - 6) // the row feet and wheels sit on, in lane l
+#define ROAD_BOTTOM (ROAD_TOP + LANE_H * LANES)
+#define SANTA_X 36
+#define SANTA_FRONT (SANTA_X + SANTA_W * ART) // where the front wheel ends
+#define HUD_H 34
+#define DASH 28 // a lane mark is this long, and this far apart
+
+typedef struct { float x; int lane; uint8_t kind, hp, alive, frame, dying; float own, vx, vy, dy; uint8_t hit_swing; } elf_t;
+typedef struct { float x; int lane; uint8_t kind, on; } pickup_t;
+typedef struct { float x, y, vx, vy; uint8_t life, kind; } mote_t; // snow and peppermint
+typedef struct { float x, y, vy, drift; } flake_t;
+
+#define MAX_ELVES 10
+#define MAX_MOTES 56
+#define N_FLAKES 12
+static elf_t elves[MAX_ELVES];
+static pickup_t pickup;
+static mote_t motes[MAX_MOTES];
+static flake_t flakes[N_FLAKES];
+
+static int lane, lane_target;
+static float santa_y;      // the bike's feet, easing toward the lane
+static float speed, road_off;
+static int hearts, score, combo, combo_t;
+static int swing_t, swing_id, big_t, cooldown;
+static int shake_t, flash_t;
+static int frames;         // since the game began
+static float spawn_t, pickup_t_;
+static int wheel;
+static int best_score;
+static uint32_t rng = 1;
+
+static void make_hills(void);
+static float frand(void) {
+    rng = rng * 1664525u + 1013904223u;
+    return (float)(rng >> 8) / 16777216.0f;
+}
+static float lerpf(float a, float b, float t) { return a + (b - a) * t; }
+
+// How hard it is, 0 at the start to 1 after RAMP_S seconds.
+static float difficulty(void) {
+    float d = frames / (30.0f * RAMP_S);
+    return d > 1 ? 1 : d;
+}
+
+void play_init(void) {
+    make_hills();
+    memset(elves, 0, sizeof elves);
+    memset(&pickup, 0, sizeof pickup);
+    memset(motes, 0, sizeof motes);
+    lane = lane_target = 1;
+    santa_y = (float)LANE_FEET(1);
+    speed = SPEED_START;
+    road_off = 0;
+    hearts = HEARTS_MAX;
+    score = 0;
+    combo = 1;
+    combo_t = 1000;
+    swing_t = -1;
+    swing_id = 0;
+    big_t = 0;
+    cooldown = 0;
+    shake_t = flash_t = 0;
+    frames = 0;
+    spawn_t = 1.2f;
+    pickup_t_ = lerpf(PICKUP_EVERY_MIN_S, PICKUP_EVERY_MAX_S, 0.5f);
+    wheel = 0;
+    rng ^= (uint32_t)time_us_64() | 1u;
+    for (int i = 0; i < N_FLAKES; i++) {
+        flakes[i].x = frand() * GAME_W;
+        flakes[i].y = frand() * ROAD_TOP;
+        flakes[i].vy = 1.0f + frand() * 1.4f;
+        flakes[i].drift = (frand() - 0.5f) * 0.6f;
+    }
+    dirty_all();
+}
+
+int play_score(void) { return score; }
+int play_best(void) { return best_score; }
+void play_mark_all(void) { dirty_all(); }
+
+// ---- Spawning ------------------------------------------------------------------------------------------
+static void spawn_elf(void) {
+    float d = difficulty();
+    int slot = -1;
+    for (int i = 0; i < MAX_ELVES; i++) if (!elves[i].alive) { slot = i; break; }
+    if (slot < 0) return;
+    int l = (int)(frand() * LANES);
+    if (l >= LANES) l = LANES - 1;
+    for (int i = 0; i < MAX_ELVES; i++) // not on top of another one
+        if (elves[i].alive && elves[i].lane == l && elves[i].x > GAME_W - 120) return;
+    elf_t *e = &elves[slot];
+    memset(e, 0, sizeof *e);
+    float r = frand();
+    float runner = lerpf(RUNNER_CHANCE, RUNNER_CHANCE_TOP, d), helmet = lerpf(HELMET_CHANCE, HELMET_CHANCE_TOP, d);
+    e->kind = r < helmet ? ELF_HELMET : r < helmet + runner ? ELF_RUNNER : ELF_WALKER;
+    e->hp = e->kind == ELF_HELMET ? 2 : 1;
+    e->own = e->kind == ELF_RUNNER ? lerpf(RUNNER_SPEED, RUNNER_SPEED_TOP, d) : lerpf(WALKER_SPEED, WALKER_SPEED_TOP, d);
+    e->x = GAME_W + 10;
+    e->lane = l;
+    e->alive = 1;
+}
+
+static void spawn_pickup(void) {
+    if (pickup.on) return;
+    pickup.on = 1;
+    pickup.lane = (int)(frand() * LANES) % LANES;
+    pickup.x = GAME_W + 10;
+    // a cookie is more likely when Santa is hurt
+    float cookie_chance = hearts < HEARTS_MAX ? 0.7f : 0.3f;
+    pickup.kind = frand() < cookie_chance ? 0 : 1;
+}
+
+static void burst(float x, float y) { // a puff of snowflakes and peppermint sparkles
+    for (int i = 0; i < 14; i++) {
+        int slot = -1;
+        for (int j = 0; j < MAX_MOTES; j++) if (!motes[j].life) { slot = j; break; }
+        if (slot < 0) return;
+        mote_t *m = &motes[slot];
+        float a = frand() * 6.2832f, sp = 1.0f + frand() * 3.0f;
+        m->x = x;
+        m->y = y;
+        m->vx = cosf(a) * sp;
+        m->vy = sinf(a) * sp - 1.5f;
+        m->life = (uint8_t)(10 + frand() * 8);
+        m->kind = i < 8 ? 0 : (i & 1 ? 1 : 2); // snow, then red and white sparkles
+    }
+}
+
+// ---- Update --------------------------------------------------------------------------------------------
+static int elf_y(const elf_t *e) { return LANE_FEET(e->lane) - ELF_H * ART + (int)e->dy; }
+
+static void kill_elf(elf_t *e) {
+    e->dying = 1;
+    e->vx = 5.0f;
+    e->vy = -9.0f;
+    e->frame = 0;
+    if (combo_t < COMBO_FRAMES) combo = combo < COMBO_MAX ? combo + 1 : COMBO_MAX; else combo = 1;
+    combo_t = 0;
+    score += SCORE_PER_ELF * combo;
+    burst(e->x + ELF_W * ART / 2, (float)LANE_FEET(e->lane) - ELF_H * ART / 2);
+}
+
+static void swing_hits(void) {
+    int reach = big_t > 0 ? CANE_REACH_BIG : CANE_REACH;
+    for (int i = 0; i < MAX_ELVES; i++) {
+        elf_t *e = &elves[i];
+        if (!e->alive || e->dying || e->hit_swing == (uint8_t)swing_id) continue;
+        int in_lane = e->lane == lane || (big_t > 0 && abs(e->lane - lane) == 1);
+        if (!in_lane) continue;
+        if (e->x + ELF_W * ART < SANTA_FRONT - 10 || e->x > SANTA_FRONT + reach) continue;
+        e->hit_swing = (uint8_t)swing_id;
+        if (e->hp > 1) { // the helmet takes the first knock
+            e->hp--;
+            e->x += 16;
+            burst(e->x + 10, (float)LANE_FEET(e->lane) - ELF_H * ART);
+        } else {
+            kill_elf(e);
+        }
+    }
+}
+
+int play_update(uint8_t held, uint8_t pressed) {
+    frames++;
+    wheel = (wheel + 1) & 3;
+
+    // lanes
+    if ((pressed & JOY_UP) && lane_target > 0) lane_target--;
+    if ((pressed & JOY_DOWN) && lane_target < LANES - 1) lane_target++;
+    lane = lane_target;
+    santa_y += ((float)LANE_FEET(lane_target) - santa_y) * 0.4f;
+    if (fabsf(santa_y - LANE_FEET(lane_target)) < 0.6f) santa_y = (float)LANE_FEET(lane_target);
+
+    // speed
+    if (held & JOY_LEFT) speed -= SPEED_STEP;
+    if (held & JOY_RIGHT) speed += SPEED_STEP;
+    if (speed < SPEED_MIN) speed = SPEED_MIN;
+    if (speed > SPEED_MAX) speed = SPEED_MAX;
+    road_off += speed;
+    if (road_off >= 2 * DASH) road_off -= 2 * DASH;
+
+    // the candy cane
+    if (cooldown > 0) cooldown--;
+    if (swing_t >= 0) {
+        if (swing_t >= 2 && swing_t <= 6) swing_hits();
+        if (++swing_t >= SWING_FRAMES) swing_t = -1;
+    }
+    if ((pressed & JOY_MID) && cooldown == 0) {
+        swing_t = 0;
+        swing_id = (swing_id % 250) + 1;
+        cooldown = SWING_FRAMES;
+    }
+    if (big_t > 0) big_t--;
+    if (combo_t < 1000) combo_t++;
+    if (combo_t >= COMBO_FRAMES) combo = 1;
+
+    // elves
+    spawn_t -= 1.0f / 30;
+    if (spawn_t <= 0) {
+        spawn_elf();
+        float d = difficulty();
+        spawn_t = lerpf(SPAWN_START_S, SPAWN_MIN_S, d) * (0.7f + 0.6f * frand());
+    }
+    for (int i = 0; i < MAX_ELVES; i++) {
+        elf_t *e = &elves[i];
+        if (!e->alive) continue;
+        if (e->dying) { // spinning away
+            e->x += e->vx;
+            e->dy += e->vy;
+            e->vy += 1.1f;
+            e->frame++;
+            if (e->frame > 16 || e->dy < -200 || e->x > GAME_W) e->alive = 0;
+            continue;
+        }
+        e->x -= speed + e->own;
+        e->frame++;
+        if (e->lane == lane && e->x <= SANTA_FRONT - 24) { // it got to Santa
+            e->alive = 0;
+            hearts--;
+            shake_t = SHAKE_FRAMES;
+            flash_t = FLASH_FRAMES;
+            combo = 1;
+            combo_t = 1000;
+            burst(SANTA_FRONT - 10, (float)LANE_FEET(lane) - 30);
+            if (hearts <= 0) {
+                if (score > best_score) best_score = score;
+                return 1;
+            }
+        } else if (e->x < -ELF_W * ART - 20) {
+            e->alive = 0; // it shambled past in another lane
+        }
+    }
+
+    // pickups
+    pickup_t_ -= 1.0f / 30;
+    if (pickup_t_ <= 0) {
+        spawn_pickup();
+        pickup_t_ = PICKUP_EVERY_MIN_S + frand() * (PICKUP_EVERY_MAX_S - PICKUP_EVERY_MIN_S);
+    }
+    if (pickup.on) {
+        pickup.x -= speed;
+        if (pickup.x < -ITEM_W * ART) pickup.on = 0;
+        else if (pickup.lane == lane && pickup.x < SANTA_FRONT && pickup.x + ITEM_W * ART > SANTA_X) {
+            pickup.on = 0;
+            if (pickup.kind == 0) { if (hearts < HEARTS_MAX) hearts++; }
+            else big_t = COCOA_FRAMES;
+            burst(SANTA_FRONT - 20, (float)LANE_FEET(lane) - 20);
+        }
+    }
+
+    // particles and snow
+    for (int i = 0; i < MAX_MOTES; i++) {
+        mote_t *m = &motes[i];
+        if (!m->life) continue;
+        m->x += m->vx;
+        m->y += m->vy;
+        m->vy += 0.18f;
+        m->life--;
+    }
+    for (int i = 0; i < N_FLAKES; i++) {
+        flake_t *f = &flakes[i];
+        f->y += f->vy;
+        f->x += f->drift - speed * 0.25f;
+        if (f->y > ROAD_TOP + 4) { f->y = -4; f->x = frand() * GAME_W; }
+        if (f->x < -4) f->x += GAME_W + 8;
+    }
+
+    if (shake_t > 0) shake_t--;
+    if (flash_t > 0) flash_t--;
+    return 0;
+}
+
+// ---- Telling the screen what changed ---------------------------------------------------------------------
+// Called once a tick after play_update(). Everything that moves marks where it is now; the marks from the last tick are kept by the dirty
+// tiles, so where it was is redrawn too.
+static int last_hearts = -1, last_score = -1, last_combo = -1, last_big = -1;
+
+static void mark_changes(void) {
+    // the lane marks scroll: only their rows change
+    dirty_mark(0, ROAD_TOP + LANE_H - 3, GAME_W - 1, ROAD_TOP + LANE_H + 3);
+    dirty_mark(0, ROAD_TOP + 2 * LANE_H - 3, GAME_W - 1, ROAD_TOP + 2 * LANE_H + 3);
+    // Santa and the cane
+    int sy = (int)santa_y - SANTA_H * ART;
+    dirty_mark(SANTA_X - 4, sy - 6, SANTA_FRONT + 6, (int)santa_y + 4);
+    if (swing_t >= 0) {
+        int reach = big_t > 0 ? CANE_REACH_BIG + 30 : CANE_REACH + 30;
+        dirty_mark(SANTA_X + 40, sy - reach, SANTA_FRONT + reach, (int)santa_y);
+    }
+    for (int i = 0; i < MAX_ELVES; i++) {
+        const elf_t *e = &elves[i];
+        if (!e->alive) continue;
+        int y = elf_y(e);
+        dirty_mark((int)e->x - 8, y - ART * 2, (int)e->x + ELF_W * ART + 8, y + ELF_H * ART + 2);
+    }
+    if (pickup.on) {
+        int y = LANE_FEET(pickup.lane) - ITEM_H * ART;
+        dirty_mark((int)pickup.x - 4, y - 4, (int)pickup.x + ITEM_W * ART + 4, y + ITEM_H * ART + 2);
+    }
+    for (int i = 0; i < MAX_MOTES; i++)
+        if (motes[i].life) dirty_mark((int)motes[i].x - 4, (int)motes[i].y - 4, (int)motes[i].x + 4, (int)motes[i].y + 4);
+    for (int i = 0; i < N_FLAKES; i++) dirty_mark((int)flakes[i].x - 3, (int)flakes[i].y - 3, (int)flakes[i].x + 4, (int)flakes[i].y + 4);
+
+    // a shake or a flash redraws the whole world below the scoreboard
+    if (shake_t > 0 || flash_t > 0) dirty_mark(0, HUD_H, GAME_W - 1, GAME_H - 1);
+
+    // the scoreboard, only when it changes
+    if (hearts != last_hearts) dirty_mark(0, 0, 130, HUD_H);
+    if (score != last_score || combo != last_combo) dirty_mark(GAME_W - 220, 0, GAME_W - 1, HUD_H);
+    if ((big_t > 0) != last_big) dirty_mark(130, 0, GAME_W - 221, HUD_H);
+    last_hearts = hearts;
+    last_score = score;
+    last_combo = combo;
+    last_big = big_t > 0;
+}
+
+void play_mark(void) { mark_changes(); }
+
+// ---- Drawing --------------------------------------------------------------------------------------------
+static uint16_t sky_col(int y) { // from deep blue-black at the top to a lighter blue at the hills
+    int t = y * 255 / ROAD_TOP;
+    return RGB565(6 + t * 18 / 255, 8 + t * 22 / 255, 24 + t * 50 / 255);
+}
+
+static uint8_t hill_tab[GAME_W]; // the height of the far snowy hills at each column, worked out once
+
+static void make_hills(void) {
+    for (int x = 0; x < GAME_W; x++) {
+        float a = x * 0.021f, b = x * 0.047f;
+        hill_tab[x] = (uint8_t)(122 + (int)(9.0f * sinf(a) + 5.0f * sinf(b + 1.7f)));
+    }
+}
+
+// One colour across a whole row, two pixels at a time.
+static void fill_row(uint16_t *out, uint16_t c) {
+    uint32_t c2 = (uint32_t)c | ((uint32_t)c << 16);
+    uint32_t *w = (uint32_t *)out;
+    for (int i = 0; i < GAME_W / 2; i += 4) { w[i] = c2; w[i + 1] = c2; w[i + 2] = c2; w[i + 3] = c2; }
+}
+
+#define HILL_MIN 108 // above this row there are no hills, only sky
+#define HILL_COL RGB565(168, 188, 216)
+
+static void draw_world(int sx, int sy) {
+    int y0 = gfx_y0(), rows = gfx_rows();
+    for (int r = 0; r < rows; r++) {
+        int y = y0 + r, wy = y - sy;
+        uint16_t *out = gfx_row(y);
+        if (wy < 0) wy = 0;
+        if (wy < HILL_MIN) {
+            fill_row(out, sky_col(wy));
+        } else if (wy < ROAD_TOP - 2) { // sky and hills
+            uint16_t sky = sky_col(wy);
+            for (int x = 0; x < GAME_W; x++) {
+                int wx = x - sx;
+                out[x] = (wy >= hill_tab[wx < 0 ? 0 : wx >= GAME_W ? GAME_W - 1 : wx]) ? HILL_COL : sky;
+            }
+        } else if (wy < ROAD_TOP + 2) { // the snow bank along the top of the road
+            fill_row(out, COL_SNOW);
+        } else if (wy < ROAD_BOTTOM) { // the road
+            fill_row(out, RGB565(44, 48, 64));
+        } else if (wy < ROAD_BOTTOM + 3) {
+            fill_row(out, COL_SNOW);
+        } else { // snow in front
+            fill_row(out, RGB565(214, 224, 244));
+        }
+    }
+    // stars
+    static const uint16_t stars[][2] = {{20, 14}, {58, 60}, {96, 28}, {131, 82}, {170, 20}, {214, 64}, {252, 36}, {290, 90}, {330, 18}, {366, 70},
+                                        {404, 40}, {440, 88}, {462, 22}, {188, 96}, {318, 52}, {76, 96}};
+    for (unsigned i = 0; i < sizeof stars / sizeof stars[0]; i++) {
+        int x = stars[i][0] + sx, y = stars[i][1] + sy;
+        if (y + 3 < y0 || y - 3 >= y0 + rows) continue;
+        gfx_fill(x - 1, y, 3, 1, COL_WHITE);
+        gfx_fill(x, y - 1, 1, 3, COL_WHITE);
+    }
+    // lane marks: dashes that scroll
+    for (int m = 1; m < LANES; m++) {
+        int y = ROAD_TOP + LANE_H * m - 1 + sy;
+        if (y + 3 < y0 || y >= y0 + rows) continue;
+        for (int x = -2 * DASH + ((int)-road_off % (2 * DASH)); x < GAME_W; x += 2 * DASH) gfx_fill(x + sx, y, DASH, 3, RGB565(210, 214, 226));
+    }
+    // road edges
+    gfx_fill(0 + sx, ROAD_TOP + 2 + sy, GAME_W, 2, RGB565(232, 190, 60));
+    gfx_fill(0 + sx, ROAD_BOTTOM - 4 + sy, GAME_W, 2, RGB565(232, 190, 60));
+}
+
+static void draw_lane(int l, int sx, int sy) {
+    if (pickup.on && pickup.lane == l) {
+        int y = LANE_FEET(l) - ITEM_H * ART + sy;
+        if (pickup.kind == 0) sp_cookie((int)pickup.x + sx, y);
+        else sp_cocoa((int)pickup.x + sx, y, (frames >> 3) & 1);
+    }
+    for (int i = 0; i < MAX_ELVES; i++) {
+        const elf_t *e = &elves[i];
+        if (!e->alive || e->lane != l) continue;
+        int spin = e->dying ? (e->frame >> 1) & 3 : -1;
+        sp_elf((int)e->x + sx, elf_y(e) + sy, e->kind, (e->frame >> 2) & 1, e->hp, spin);
+    }
+}
+
+void play_draw(uint16_t *buf, int y0, int rows) {
+    gfx_begin(buf, y0, rows);
+    int sx = 0, sy = 0;
+    if (shake_t > 0) { // the shake jitters everything but the scoreboard
+        static const int8_t j[8][2] = {{3, -2}, {-3, 2}, {2, 3}, {-2, -3}, {3, 1}, {-3, -1}, {1, -2}, {-1, 2}};
+        sx = j[shake_t & 7][0];
+        sy = j[shake_t & 7][1];
+    }
+    draw_world(sx, sy);
+
+    // objects, back lane first so the front ones overlap them; Santa is in the lane he is heading for
+    int santa_lane = lane;
+    for (int l = 0; l < LANES; l++) {
+        draw_lane(l, sx, sy);
+        if (l == santa_lane) {
+            int top = (int)santa_y - SANTA_H * ART + sy;
+            sp_santa(SANTA_X + sx, top, wheel);
+            if (swing_t >= 0) { // the cane sweeps from high to low across the front of the bike
+                static const int8_t ang[SWING_FRAMES] = {80, 62, 44, 26, 8, -8, -24, -40, -52};
+                int reach = big_t > 0 ? CANE_REACH_BIG : CANE_REACH;
+                sp_cane(SANTA_X + sx + 57, top + 28, ang[swing_t], reach, big_t > 0 ? 8 : 6);
+            }
+        }
+    }
+
+    // the puffs and the snow
+    for (int i = 0; i < MAX_MOTES; i++) {
+        const mote_t *m = &motes[i];
+        if (!m->life) continue;
+        uint16_t c = m->kind == 0 ? COL_WHITE : m->kind == 1 ? COL_RED : RGB565(255, 220, 220);
+        int s = m->life > 6 ? 4 : 2;
+        gfx_fill((int)m->x + sx, (int)m->y + sy, s, s, c);
+    }
+    for (int i = 0; i < N_FLAKES; i++) gfx_fill((int)flakes[i].x + sx, (int)flakes[i].y + sy, 3, 3, COL_WHITE);
+
+    if (flash_t > 0) gfx_tint_red(0, HUD_H, GAME_W, GAME_H - HUD_H, flash_t);
+
+    // the scoreboard: hearts on the left, score on the right
+    gfx_fill(0, 0, GAME_W, HUD_H, RGB565(10, 12, 28));
+    gfx_fill(0, HUD_H - 2, GAME_W, 2, RGB565(120, 16, 24));
+    for (int i = 0; i < HEARTS_MAX; i++) sp_heart(8 + i * 36, 5, 3, i < hearts);
+    char buf2[24];
+    snprintf(buf2, sizeof buf2, "%d", score);
+    gfx_text_right(GAME_W - 10, 8, buf2, COL_WHITE, 3);
+    if (combo > 1) {
+        snprintf(buf2, sizeof buf2, "X%d", combo);
+        gfx_text_right(GAME_W - 10 - gfx_text_width("0000000", 3) - 10, 10, buf2, COL_GOLD, 2);
+    }
+    if (big_t > 0) gfx_text(140, 10, "BIG CANE", RGB565(120, 210, 255), 2);
+}

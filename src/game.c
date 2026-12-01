@@ -1,26 +1,130 @@
-// Santa's Candy Cane Rampage. This file only decides which scene is running and passes the buttons and the drawing on to it.
-// For now there is only the title scene (title.c); the game itself comes next.
+// Santa's Candy Cane Rampage. This file only decides which scene is running: the title (title.c), the game (play.c), a pause, or the game
+// over screen, and passes the buttons and the drawing on to it.
 //
+//   title -> playing -> paused -> playing ... -> game over -> title
+//
+//   SET   on the title: start.  In the game: pause.  Paused: resume.  Game over: back to the title.
 //   RST   back to the title, from anywhere.
 //
 // The picture is drawn a strip at a time, and only the strips and tiles that changed are sent to the screen: see dirty.h.
 
 #include "game.h"
 
+#include <stdio.h>
+
 #include "dirty.h"
+#include "gfx.h"
+#include "pico/stdlib.h"
+#include "play.h"
 #include "title.h"
 
-void game_init(void) { title_init(); }
+enum { SC_TITLE, SC_PLAY, SC_PAUSE, SC_OVER };
+static int scene;
+static uint64_t last_us, acc_us;
+#define STEP_US (1000000 / 30) // the game moves in 1/30 s steps, whatever the frame rate
+
+// cmake -DGAME_AUTOPLAY=1 starts the game by itself and plays it (swinging the cane, riding lane to lane), for measuring the frame rate
+// without anyone at the buttons. If Santa runs out of hearts it starts over.
+#ifndef GAME_AUTOPLAY
+#define GAME_AUTOPLAY 0
+#endif
+
+static void enter(int s);
+static void start_game(void) {
+    play_init();
+    last_us = time_us_64();
+    acc_us = 0;
+    enter(SC_PLAY);
+}
+
+void game_init(void) {
+    title_init();
+    scene = SC_TITLE;
+#if GAME_AUTOPLAY
+    start_game();
+#endif
+}
+
+static void enter(int s) {
+    scene = s;
+    dirty_all();
+}
 
 void game_update(uint8_t held, uint8_t pressed) {
-    (void)held;
     if (pressed & JOY_RESET) {
         game_init();
         return;
     }
-    title_update();
+    switch (scene) {
+    case SC_TITLE:
+        title_update();
+        if (pressed & (JOY_SET | JOY_MID)) start_game();
+        break;
+
+    case SC_PLAY: {
+#if GAME_AUTOPLAY
+        {
+            static unsigned n;
+            n++;
+            if (n % 10 == 0) pressed |= JOY_MID;
+            if (n % 70 == 0) pressed |= (n / 70) & 1 ? JOY_UP : JOY_DOWN;
+        }
+#endif
+        if (pressed & JOY_SET) {
+            enter(SC_PAUSE);
+            break;
+        }
+        uint64_t now = time_us_64();
+        acc_us += now - last_us;
+        last_us = now;
+        if (acc_us > 3 * STEP_US) acc_us = 3 * STEP_US; // a slow frame doesn't make the game jump ahead
+        int over = 0;
+        while (acc_us >= STEP_US && !over) {
+            acc_us -= STEP_US;
+            over = play_update(held, pressed);
+            pressed = 0; // a press counts once
+        }
+        play_mark();
+        if (over) enter(SC_OVER);
+        break;
+    }
+
+    case SC_PAUSE:
+        if (pressed & JOY_SET) {
+            last_us = time_us_64();
+            enter(SC_PLAY);
+        }
+        break;
+
+    case SC_OVER:
+        if (pressed & JOY_SET) game_init();
+#if GAME_AUTOPLAY
+        else { static int t; if (++t > 60) { t = 0; game_init(); } }
+#endif
+        break;
+    }
 }
 
-void game_draw(uint16_t *buf, int y0, int rows) { title_draw(buf, y0, rows); }
+void game_draw(uint16_t *buf, int y0, int rows) {
+    if (scene == SC_TITLE) {
+        title_draw(buf, y0, rows);
+        return;
+    }
+    play_draw(buf, y0, rows); // the game, frozen, is also what is behind the pause and the game over screens
+    if (scene == SC_PAUSE) {
+        gfx_shade(0, 34, GAME_W, GAME_H - 34);
+        gfx_text_centred(110, "PAUSED", COL_WHITE, 7);
+        gfx_text_centred(190, "SET TO RESUME", COL_GOLD, 3);
+    } else if (scene == SC_OVER) {
+        char line[32];
+        gfx_shade(0, 34, GAME_W, GAME_H - 34);
+        gfx_text_centred(64, "GAME OVER", COL_RED, 7);
+        snprintf(line, sizeof line, "SCORE %d", play_score());
+        gfx_text_centred(138, line, COL_WHITE, 4);
+        snprintf(line, sizeof line, "BEST %d", play_best());
+        gfx_text_centred(182, line, COL_GOLD, 3);
+        gfx_text_centred(240, "SET FOR THE TITLE", COL_WHITE, 2);
+    }
+}
 
 const uint32_t *game_dirty_tiles(void) { return dirty_tiles(); }

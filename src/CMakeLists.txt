@@ -1,4 +1,4 @@
-add_executable(tinker_pad main.c game.c title.c gfx.c dirty.c xmas_art.c input.c led.c)
+add_executable(tinker_pad main.c game.c title.c play.c sprites.c gfx.c dirty.c xmas_art.c input.c led.c)
 
 # cmake -DGAME_AUTOPLAY=1 makes the game play itself, for timing it.
 option(GAME_AUTOPLAY "play the game automatically" OFF)
