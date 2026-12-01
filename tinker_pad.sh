@@ -28,7 +28,13 @@ PICO_BOARD="${PICO_BOARD:-pico2}"
 SERIAL_PORT="${SERIAL_PORT:-/dev/ttyACM0}"
 DRIVE="${DRIVE:-/run/media/${USER:-skb}/RP2350}"
 BUILD_DIR="${BUILD_DIR:-b2350}"
-UF2="$BUILD_DIR/src/tinker_pad.uf2"
+UF2="${UF2:-}"
+# Find the firmware image whatever the CMake target is called (tinker_pad, blank_canvas, ...).
+find_uf2() {
+    if [ -n "$UF2" ] && [ -f "$UF2" ]; then return 0; fi
+    UF2=$(ls "$BUILD_DIR"/src/*.uf2 2>/dev/null | head -n 1 || true)
+    [ -n "$UF2" ]
+}
 # picotool is cloned once into a shared folder, so 'clean' doesn't fetch it again.
 PICOTOOL_FETCH_FROM_GIT_PATH="${PICOTOOL_FETCH_FROM_GIT_PATH:-${XDG_CACHE_HOME:-$HOME/.cache}/tinker_pad/picotool}"
 export PICO_SDK_PATH PICOTOOL_FETCH_FROM_GIT_PATH
@@ -54,7 +60,7 @@ do_build() {
     [ -f "$BUILD_DIR/CMakeCache.txt" ] || do_configure
     say "building"
     cmake --build "$BUILD_DIR" -j"$(nproc)"
-    [ -f "$UF2" ] || die "build finished but $UF2 is missing"
+    find_uf2 || die "build finished but no .uf2 found in $BUILD_DIR/src"
     say "built $UF2"
 }
 
@@ -74,7 +80,7 @@ do_wait_drive() {
 }
 
 do_flash() {
-    [ -f "$UF2" ] || die "$UF2 not found: run '$0 build' first"
+    find_uf2 || die "no .uf2 found in $BUILD_DIR/src: run '$0 build' first"
     [ -d "$DRIVE" ] || die "$DRIVE is not mounted: put the stick in bootloader mode first"
     local size
     size=$(stat -c %s "$UF2")
