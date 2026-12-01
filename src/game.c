@@ -177,6 +177,25 @@ static void text_centred(int y, const char *s, uint16_t c, int scale) {
     text((GAME_W - text_width(s, scale)) / 2, y, s, c, scale);
 }
 
+// Darkens the pixels in a box to a quarter of their brightness, so text on top of a busy picture
+// can be read. Drawn on every redraw from a fresh background, so it never builds up.
+static void shade(int x, int y, int w, int h) {
+    int x0 = x < 0 ? 0 : x, x1 = x + w > GAME_W ? GAME_W : x + w;
+    int y0 = y < strip_y0 ? strip_y0 : y;
+    int y1 = y + h > strip_y0 + strip_rows ? strip_y0 + strip_rows : y + h;
+    for (int yy = y0; yy < y1; yy++) {
+        uint16_t *p = strip + (yy - strip_y0) * GAME_W + x0;
+        for (int n = x1 - x0; n > 0; n--, p++) *p = (uint16_t)((*p & 0xE79C) >> 2);
+    }
+}
+
+// One line of centred text on its own shaded box.
+static void text_boxed(int y, const char *s, uint16_t c, int scale) {
+    int w = text_width(s, scale) + 24;
+    shade((GAME_W - w) / 2, y - 8, w, 7 * scale + 16);
+    text_centred(y, s, c, scale);
+}
+
 // ---- Geometry --------------------------------------------------------------------------
 
 // The jaguar's hammer, relative to his feet and his facing: the grip, then the head on swing
@@ -621,8 +640,8 @@ static void mark_for_tick(void) {
         mark_all(); // a change of screen: everything is new
     } else if (state == S_TITLE) {
         // The picture is still; only the title and the blinking prompt move.
-        mark(0, 10, GAME_W - 1, 50);
-        mark(0, 280, GAME_W - 1, 310);
+        mark(0, 4, GAME_W - 1, 56);
+        mark(0, 272, GAME_W - 1, 316);
     } else if (state == S_SHOP) {
         if (shop_changed) mark_all();
         else mark(130, 52, GAME_W - 8, 310); // the picture bobs, the arrows blink
@@ -806,6 +825,7 @@ static void draw_play(void) {
     if (popup_t) {
         char buf[16];
         snprintf(buf, sizeof buf, "+%d", popup_val);
+        shade(car_x + 16, CAR_Y - 38, text_width(buf, 3) + 8, 29);
         text(car_x + 20, CAR_Y - 34, buf, COL_GOLD, 3);
     }
     draw_hud();
@@ -912,8 +932,9 @@ void game_draw(uint16_t *buf, int y0, int rows) {
 
     if (state == S_TITLE) {
         memcpy(buf, title_img + (size_t)y0 * GAME_W, (size_t)rows * GAME_W * sizeof *buf);
-        text_centred(16, "RECKALAMBO", COL_GOLD, 4);
-        if ((ticks / BLINK_TICKS) % 2 == 0) text_centred(284, "PRESS SET", COL_TEXT, 3);
+        text_boxed(16, "RECKALAMBO", COL_GOLD, 4);
+        if ((ticks / BLINK_TICKS) % 2 == 0) text_boxed(284, "PRESS SET", COL_TEXT, 3);
+        else shade((GAME_W - (text_width("PRESS SET", 3) + 24)) / 2, 276, text_width("PRESS SET", 3) + 24, 37); // keep the box when the text blinks off
         return;
     }
 
@@ -925,6 +946,7 @@ void game_draw(uint16_t *buf, int y0, int rows) {
     if (state == S_DONE) {
         draw_background();
         draw_man(70, 300, 1); // the jaguar, swaying with the hammer up, on the left of the text
+        shade(110, 26, 260, 256);
         char buf2[32];
         snprintf(buf2, sizeof buf2, "LEVEL %d", level);
         text_centred(40, buf2, COL_GOLD, 4);
@@ -943,6 +965,7 @@ void game_draw(uint16_t *buf, int y0, int rows) {
 
     if (state == S_LOST) {
         draw_background();
+        shade(100, 70, 280, 170);
         text_centred(90, "GAME OVER", COL_RED, 4);
         text_centred(140, "OUT OF HEARTS", COL_TEXT, 2);
         if ((ticks / BLINK_TICKS) % 2 == 0) text_centred(200, "SET: START OVER", COL_TEXT, 2);
