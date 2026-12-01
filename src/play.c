@@ -56,7 +56,7 @@
 #define LANE_FEET(l) (ROAD_TOP + LANE_H * (l) + LANE_H - 6) // the row feet and wheels sit on, in lane l
 #define ROAD_BOTTOM (ROAD_TOP + LANE_H * LANES)
 #define SANTA_X 36
-#define FB_START_X 62 // where the fireball leaves the bike, from its left edge...
+#define FB_START_X 88 // where the fireball leaves the bike, from its left edge (the front of the bike is 84)
 #define FB_UP 26      // ...and how far above the lane's feet its head flies
 #define SANTA_FRONT (SANTA_X + SANTA_W * ART) // where the front wheel ends
 #define HUD_H 34
