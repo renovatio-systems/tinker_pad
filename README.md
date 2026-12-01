@@ -1,6 +1,8 @@
-# tinker_pad
+# Christmas
 
-A starter kit for a game or gadget on the Tinker Pad. Out of the box it runs a small demo: a title, a box you move with the joystick, and a button legend that lights up while you hold each button. Replace `src/game.c` with your own game. Holding MID while you power the board on shows a display test (colour bands, then solid colours) that helps you check the wiring.
+A Christmas animation for the Tinker Pad. Santa's sleigh and eight reindeer fly across a night sky, "Merry Christmas" appears in red, and then the sleigh keeps flying by at a different height each time.
+
+It is a port of [xmas93](https://github.com/RobertSundling/xmas93), a Christmas animation Robert Sundling made on Christmas Eve 1993 for MS-DOS (MIT licence, his art is in `src/xmas_art.c`). The flights, the banner and the timing follow his program. The 320 × 200 picture is stretched to fill the 480 × 320 screen, and Santa and the reindeer are drawn twice as big. His "To Mom From Bob" card and the scene where Santa drops a tree and walks over to it are left out.
 
 ## Hardware
 
@@ -10,7 +12,5 @@ Tinker Pad is an RP2040 or RP2350 USB stick with a 3.5" ILI9488 display (480 × 
 
 | Button | Action |
 |---|---|
-| UP / DOWN / LEFT / RIGHT | Move the box |
-| MID | Change the box's colour |
-| SET | Pause and resume |
-| RST | Reset the canvas |
+| SET | Play the animation again from the start |
+| RST | Play the animation again from the start |
