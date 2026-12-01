@@ -1,5 +1,9 @@
 add_executable(tinker_pad main.c game.c input.c led.c)
 
+# The processor clock in MHz: 150 is what the chip is rated for; 200 or 250 run everything faster (an overclock).
+set(SYS_CLOCK_MHZ 150 CACHE STRING "Processor clock in MHz")
+target_compile_definitions(tinker_pad PRIVATE SYS_CLOCK_MHZ=${SYS_CLOCK_MHZ})
+
 # cmake -DFPS_REPORT=1 prints the frame rate over USB serial once a second.
 option(FPS_REPORT "print fps over USB serial" OFF)
 if(FPS_REPORT)
@@ -15,7 +19,7 @@ endif()
 pico_generate_pio_header(tinker_pad ${CMAKE_CURRENT_LIST_DIR}/ws2812.pio)
 
 target_include_directories(tinker_pad PRIVATE ${CMAKE_CURRENT_LIST_DIR})
-target_link_libraries(tinker_pad PRIVATE ili9488 font5x7 pixelfx pico_stdlib hardware_pio)
+target_link_libraries(tinker_pad PRIVATE ili9488 font5x7 pixelfx pico_stdlib hardware_pio hardware_clocks hardware_vreg)
 target_compile_options(tinker_pad PRIVATE -Wall)
 
 pico_set_program_name(tinker_pad "tinker_pad")

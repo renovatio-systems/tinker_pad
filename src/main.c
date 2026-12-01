@@ -13,6 +13,8 @@
 #include "input.h"
 #include "led.h"
 #include "pico/stdlib.h"
+#include "hardware/clocks.h"
+#include "hardware/vreg.h"
 #include <stdio.h>
 
 // cmake -DFPS_REPORT=1 prints the frame rate over USB serial once a second.
@@ -117,7 +119,18 @@ static void diagnostic(void) {
     }
 }
 
+// The processor clock in MHz. The chip is rated for 150; a higher setting (cmake -DSYS_CLOCK_MHZ=200) runs
+// everything faster, at a higher core voltage, and is an overclock: go back to 150 if the board misbehaves.
+#ifndef SYS_CLOCK_MHZ
+#define SYS_CLOCK_MHZ 150
+#endif
+
 int main(void) {
+#if SYS_CLOCK_MHZ > 150
+    vreg_set_voltage(VREG_VOLTAGE_1_20);
+    sleep_ms(2);
+    set_sys_clock_khz(SYS_CLOCK_MHZ * 1000, true);
+#endif
     stdio_init_all(); // USB serial: needed for the 1200-baud reset into the bootloader
     input_init();
     ili9488_config_t cfg = display_config();

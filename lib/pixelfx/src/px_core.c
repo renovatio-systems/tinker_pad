@@ -73,6 +73,14 @@ static void trace_glow(float x, float y, float r, px_col c, float k);
 #define TRACE_GLOW(x, y, r, c, k) ((void)0)
 #endif
 static float light_k = 1;
+// The first and last column drawn on in each row this frame (min > max: nothing), so the player only has to look
+// at, and the screen only has to be sent, the part that holds something.
+#define MAX_ROWS 260
+static int16_t xmn[MAX_ROWS], xmx[MAX_ROWS];
+static inline void touch(int sx, int sy) {
+    if (sx < xmn[sy]) xmn[sy] = (int16_t)sx;
+    if (sx > xmx[sy]) xmx[sy] = (int16_t)sx;
+}
 
 static const float bayer[16] = {0.5f / 16, 8.5f / 16, 2.5f / 16, 10.5f / 16, 12.5f / 16, 4.5f / 16, 14.5f / 16, 6.5f / 16,
                                 3.5f / 16, 11.5f / 16, 1.5f / 16, 9.5f / 16, 15.5f / 16, 7.5f / 16, 13.5f / 16, 5.5f / 16};
@@ -84,7 +92,10 @@ void pp_begin(int w, int h, int ox, int oy) {
     light_k = 1;
     memset(al, 0, (size_t)w * h);
     memset(lt, 0, (size_t)w * h * 3);
+    for (int y = 0; y < h && y < MAX_ROWS; y++) { xmn[y] = (int16_t)w; xmx[y] = -1; }
 }
+const int16_t *pp_row_min(void) { return xmn; }
+const int16_t *pp_row_max(void) { return xmx; }
 const uint16_t *pp_canvas(void) { return cv; }
 const uint8_t *pp_alpha(void) { return al; }
 const uint8_t *pp_lightplane(void) { return lt; }
@@ -98,6 +109,7 @@ void pp_put(int sx, int sy, px_col c, float a) {
     if (sx < 0 || sy < 0 || sx >= W || sy >= H) return;
     cv[sy * W + sx] = pack(px_cr(c), px_cg(c), px_cb(c));
     al[sy * W + sx] = 255;
+    touch(sx, sy);
 }
 
 void pp_add(int sx, int sy, px_col c, float k) {
@@ -110,6 +122,7 @@ void pp_add(int sx, int sy, px_col c, float k) {
     l[0] = (uint8_t)(r > 255 ? 255 : r);
     l[1] = (uint8_t)(g > 255 ? 255 : g);
     l[2] = (uint8_t)(b > 255 ? 255 : b);
+    touch(sx, sy);
 }
 
 // Blend a colour over what is there at alpha a, keeping the result's own opacity: soft smoke and mist.
@@ -125,6 +138,7 @@ void pp_blendpx(int sx, int sy, px_col c, float a) {
     float da = al[i] / 255.0f, oa = a + da * (1 - a), k = a / oa;
     cv[i] = pack((int)(px_cr(c) * k + dr * (1 - k)), (int)(px_cg(c) * k + dg * (1 - k)), (int)(px_cb(c) * k + db * (1 - k)));
     al[i] = (uint8_t)(oa * 255);
+    touch(sx, sy);
 }
 
 // Whole local pixel cell holding (x, y).
@@ -248,6 +262,9 @@ void pp_glow(float x, float y, float r, px_col c, float k) {
         int x0 = (int)ceilf(cx - half - 0.5f), x1 = (int)floorf(cx + half - 0.5f);
         if (x0 < 0) x0 = 0;
         if (x1 > W - 1) x1 = W - 1;
+        if (x0 > x1) continue;
+        touch(x0, sy);
+        touch(x1, sy);
         uint8_t *row = lt + (sy * W + x0) * 3;
         float dx = x0 + 0.5f - cx;
         for (int sx = x0; sx <= x1; sx++, row += 3, dx += 1.0f) {

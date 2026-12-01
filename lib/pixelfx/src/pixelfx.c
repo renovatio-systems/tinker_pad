@@ -11,13 +11,55 @@ void px_set_speed(px_player_t *p, int percent) {
     p->speed_pct = (uint16_t)(percent < 10 ? 10 : percent > 400 ? 400 : percent);
 }
 
+// Per canvas row, the columns that hold something this frame (cur) and, joined with the last frame's, the ones that
+// may differ from what is on the screen (changed).
+#define ROWS 260
+static int16_t cur_x0[ROWS], cur_x1[ROWS], chg_x0[ROWS], chg_x1[ROWS];
+static int fresh = 1; // the first frame of an effect: nothing earlier on the screen to compare with
+
 static void render(const px_player_t *p) {
     const px_effect_t *fx = p->fx;
+    if (fx->h <= ROWS) { // keep the last frame's extents before the canvas is cleared
+        const int16_t *mn = pp_row_min(), *mx = pp_row_max();
+        for (int y = 0; y < fx->h; y++) {
+            chg_x0[y] = fresh ? (int16_t)fx->w : mn[y];
+            chg_x1[y] = fresh ? (int16_t)-1 : mx[y];
+        }
+    }
     pp_begin(fx->w, fx->h, fx->ox, fx->oy);
     float t = p->t;
     if (fx->loop) t = fmodf(t, fx->duration);
     else if (t > fx->duration) t = fx->duration;
     fx->draw(t);
+    if (fx->h <= ROWS) {
+        const int16_t *mn = pp_row_min(), *mx = pp_row_max();
+        for (int y = 0; y < fx->h; y++) {
+            cur_x0[y] = mn[y];
+            cur_x1[y] = mx[y];
+            if (cur_x0[y] < chg_x0[y]) chg_x0[y] = cur_x0[y];
+            if (cur_x1[y] > chg_x1[y]) chg_x1[y] = cur_x1[y];
+        }
+    }
+    fresh = 0;
+}
+
+int px_strip_span(const px_player_t *p, int y0, int rows, int *x0, int *x1) {
+    const px_effect_t *fx = p->fx;
+    int lo = PX_SCREEN_W, hi = -1;
+    for (int r = 0; r < rows; r++) {
+        int sy = y0 + r - p->top;
+        if (sy < 0 || sy >= fx->h * p->scale) continue;
+        sy /= p->scale;
+        if (fx->h > ROWS) { lo = p->left; hi = p->left + fx->w * p->scale - 1; break; } // too tall to track: the whole width
+        if (chg_x1[sy] < chg_x0[sy]) continue;
+        int a = p->left + chg_x0[sy] * p->scale, b = p->left + (chg_x1[sy] + 1) * p->scale - 1;
+        if (a < lo) lo = a;
+        if (b > hi) hi = b;
+    }
+    if (hi < lo) return 0;
+    *x0 = lo;
+    *x1 = hi;
+    return 1;
 }
 
 void px_start(px_player_t *p, const px_effect_t *fx) {
@@ -29,6 +71,7 @@ void px_start(px_player_t *p, const px_effect_t *fx) {
     p->fx = fx;
     p->t = 0;
     p->scale = (uint8_t)s;
+    fresh = 1;
     p->left = (int16_t)((PX_SCREEN_W - fx->w * s) / 2);
     p->top = (int16_t)((PX_SCREEN_H - fx->h * s) / 2);
     if (!p->speed_pct) p->speed_pct = 100;
@@ -117,7 +160,10 @@ void px_draw(const px_player_t *p, uint16_t *buf, int y0, int rows, px_backdrop_
             const uint16_t *cr = cv + sy * w;
             const uint8_t *ar = al + sy * w, *lr = lt + sy * w * 3;
             uint16_t *d = row + p->left;
-            for (int x = 0; x < w; x++, d += scale) {
+            int xa = 0, xb = w - 1;
+            if (h <= ROWS) { xa = cur_x0[sy]; xb = cur_x1[sy]; }
+            d += xa * scale;
+            for (int x = xa; x <= xb; x++, d += scale) {
                 int a = ar[x];
                 const uint8_t *l = lr + x * 3;
                 int lr_ = l[0], lg_ = l[1], lb_ = l[2];

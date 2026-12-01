@@ -163,15 +163,15 @@ static void upper(char *dst, const char *src, size_t n) {
 // button (full_frames then redraws everything once). So main.c can skip the other strips and the columns beside it.
 bool game_strip_wanted(int strip) {
     if (full_frames) return true;
-    int y0 = strip * GAME_STRIP_ROWS, y1 = y0 + GAME_STRIP_ROWS;
-    return y1 > player.top && y0 < player.top + player.fx->h * player.scale;
+    int x0, x1;
+    return px_strip_span(&player, strip * GAME_STRIP_ROWS, GAME_STRIP_ROWS, &x0, &x1);
 }
 
 void game_strip_span(int strip, int *x0, int *x1) {
-    (void)strip;
-    if (full_frames) { *x0 = 0; *x1 = GAME_W - 1; return; }
-    *x0 = player.left;
-    *x1 = player.left + player.fx->w * player.scale - 1;
+    if (full_frames || !px_strip_span(&player, strip * GAME_STRIP_ROWS, GAME_STRIP_ROWS, x0, x1)) {
+        *x0 = 0;
+        *x1 = GAME_W - 1;
+    }
 }
 
 void game_draw(uint16_t *buf, int y0, int rows) {

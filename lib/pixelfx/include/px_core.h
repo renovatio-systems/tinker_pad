@@ -73,6 +73,8 @@ void pp_begin(int w, int h, int ox, int oy);      // clears the canvas, puts the
 const uint16_t *pp_canvas(void);                  // w * h RGB565 colours
 const uint8_t *pp_alpha(void);                    // w * h opacities, 0 = nothing
 const uint8_t *pp_lightplane(void);               // w * h * 3 light, r g b
+const int16_t *pp_row_min(void);                  // per row: the first column drawn on this frame (> max: none)
+const int16_t *pp_row_max(void);                  // per row: the last column drawn on
 int pp_w(void);
 int pp_h(void);
 

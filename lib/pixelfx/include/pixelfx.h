@@ -78,6 +78,11 @@ int px_update(px_player_t *p, uint32_t dt_us);
 // the effect. Call it from game_draw() for every strip.
 void px_draw(const px_player_t *p, uint16_t *buf, int y0, int rows, px_backdrop_t backdrop);
 
+// For a game that only wants to redraw and send what changed: the screen columns x0 .. x1 of the strip
+// (rows y0 .. y0 + rows - 1) that this frame or the last one drew on. Returns 0 when nothing in the strip can
+// have changed, else 1. (After anything else on the screen has changed, draw the strip whole.)
+int px_strip_span(const px_player_t *p, int y0, int rows, int *x0, int *x1);
+
 // Just the backdrop, for a screen with no effect on it. ground_y is the row where the floor starts.
 void px_draw_backdrop(uint16_t *buf, int y0, int rows, px_backdrop_t backdrop, int ground_y);
 

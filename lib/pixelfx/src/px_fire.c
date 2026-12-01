@@ -27,18 +27,45 @@ void px_looped(float t, float D, int count, int seed, size_t qsize, px_make_fn m
 }
 
 // ---- flames ---------------------------------------------------------------------------------------
+// (1 - u)^0.85 from a table, because powf is slow and a flame asks for it once a row.
+#define POW_N 256
+static float pow85_tab[POW_N + 1];
+static int pow85_ready;
+static inline float pow85(float x) { // x in 0..1
+    if (!pow85_ready) {
+        for (int i = 0; i <= POW_N; i++) pow85_tab[i] = powf((float)i / POW_N, 0.85f);
+        pow85_ready = 1;
+    }
+    float f = x * POW_N;
+    int i = (int)f;
+    if (i >= POW_N) return pow85_tab[POW_N];
+    return pow85_tab[i] + (pow85_tab[i + 1] - pow85_tab[i]) * (f - i);
+}
+
+// The edge noise of a tongue depends only on how far along it you are, not on the layer, so it is worked out once
+// per row and shared by the layers (up to MAXR rows; a longer tongue works it out as it goes).
+#define MAXR 256
+
 void px_flame_tongue(float x, float y, float h, float w, float sx, const px_N *N, int n, const px_col *H,
                      const px_layer *layers, int nlayers, float jit, float wob) {
     if (h < 1) return;
+    float jn[MAXR], wn[MAXR];
+    int cached = (int)floorf(h) < MAXR ? (int)floorf(h) + 1 : MAXR;
+    for (int r = 0; r < cached; r++) {
+        jn[r] = px_N_at(N, 9, n, r * 0.45f) * jit;
+        wn[r] = px_N_at(N, 4, n + 7, r * 0.2f);
+    }
     for (int li = 0; li < nlayers; li++) {
         float lw = layers[li].w, lh = layers[li].h;
         px_col c = H[layers[li].ri];
         float L = h * lh;
         for (int r = 0; r <= (int)floorf(L); r++) {
             float u = r / fmaxf(1, L);
-            float half = w * lw * powf(1 - u, 0.85f) * fminf(1, (r + 1.5f) / 3.5f) + px_N_at(N, 9, n, r * 0.45f) * jit;
+            float jv = r < cached ? jn[r] : px_N_at(N, 9, n, r * 0.45f) * jit;
+            float half = w * lw * pow85(1 - u) * fminf(1, (r + 1.5f) / 3.5f) + jv;
             if (half < 0.3f) continue;
-            float cx = x + sx * u * u * lh + px_N_at(N, 4, n + 7, r * 0.2f) * u * wob;
+            float wv = r < cached ? wn[r] : px_N_at(N, 4, n + 7, r * 0.2f);
+            float cx = x + sx * u * u * lh + wv * u * wob;
             float Y = px_round(y - r);
             for (int px = (int)px_round(cx - half), x1 = (int)px_round(cx + half); px <= x1; px++) pp_px((float)px, Y, c);
         }
@@ -48,16 +75,26 @@ void px_flame_tongue(float x, float y, float h, float w, float sx, const px_N *N
 void px_flame_blade(float x, float y, float ux, float uy, float len, float w, float bend, const px_N *N, int n,
                     const px_col *H, const px_layer *layers, int nlayers, float jit, float wob) {
     if (len < 1) return;
+    float jn[MAXR], wn[MAXR];
+    int cached = (int)floorf(len * 2) + 1 < MAXR ? (int)floorf(len * 2) + 1 : MAXR; // r moves in half pixels
+    for (int i = 0; i < cached; i++) {
+        float r = i * 0.5f;
+        jn[i] = px_N_at(N, 9, n, r * 0.45f) * jit;
+        wn[i] = px_N_at(N, 4, n + 7, r * 0.2f);
+    }
     float nx = -uy, ny = ux;
     for (int li = 0; li < nlayers; li++) {
         float lw = layers[li].w, lh = layers[li].h;
         px_col c = H[layers[li].ri];
         float L = len * lh;
-        for (float r = 0; r <= L; r += 0.5f) {
+        int i = 0;
+        for (float r = 0; r <= L; r += 0.5f, i++) {
             float u = r / fmaxf(1, L);
-            float half = w * lw * powf(1 - u, 0.85f) * fminf(1, (r + 1.5f) / 3.5f) + px_N_at(N, 9, n, r * 0.45f) * jit;
+            float jv = i < cached ? jn[i] : px_N_at(N, 9, n, r * 0.45f) * jit;
+            float half = w * lw * pow85(1 - u) * fminf(1, (r + 1.5f) / 3.5f) + jv;
             if (half < 0.3f) continue;
-            float off = bend * u * u * lh + px_N_at(N, 4, n + 7, r * 0.2f) * u * wob;
+            float wv = i < cached ? wn[i] : px_N_at(N, 4, n + 7, r * 0.2f);
+            float off = bend * u * u * lh + wv * u * wob;
             float cx = x + ux * r + nx * off, cy = y + uy * r + ny * off;
             for (float q = -half; q <= half; q += 0.5f) pp_px(cx + nx * q, cy + ny * q, c);
         }
