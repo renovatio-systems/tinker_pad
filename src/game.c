@@ -15,6 +15,7 @@
 #include "dirty.h"
 #include "gfx.h"
 #include "pico/stdlib.h"
+#include "overlay_text.h"
 #include "play.h"
 #include "title.h"
 
@@ -113,12 +114,12 @@ void game_draw(uint16_t *buf, int y0, int rows) {
     play_draw(buf, y0, rows); // the game, frozen, is also what is behind the pause and the game over screens
     if (scene == SC_PAUSE) {
         gfx_shade(0, 34, GAME_W, GAME_H - 34);
-        gfx_text_centred(110, "PAUSED", COL_WHITE, 7);
-        gfx_text_centred(190, "SET TO RESUME", COL_GOLD, 3);
+        gfx_bitmap((GAME_W - TEXT_PAUSED_W) / 2, 90, text_paused, TEXT_PAUSED_W, TEXT_PAUSED_H, COL_WHITE);
+        gfx_text_centred(200, "SET TO RESUME", COL_GOLD, 3);
     } else if (scene == SC_OVER) {
         char line[32];
         gfx_shade(0, 34, GAME_W, GAME_H - 34);
-        gfx_text_centred(64, "GAME OVER", COL_RED, 7);
+        gfx_bitmap((GAME_W - TEXT_GAMEOVER_W) / 2, 46, text_gameover, TEXT_GAMEOVER_W, TEXT_GAMEOVER_H, COL_RED);
         snprintf(line, sizeof line, "SCORE %d", play_score());
         gfx_text_centred(138, line, COL_WHITE, 4);
         snprintf(line, sizeof line, "BEST %d", play_best());
