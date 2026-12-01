@@ -1,6 +1,6 @@
 // Drawing the game's pictures (sprite_art.c) into the strip being drawn. The pictures are drawn at 3/2 of their size, nearest neighbour (no
 // smoothing): every second source pixel is one screen pixel wide, the others two, so a 24 x 32 elf is 36 x 48 on the screen. Santa, the
-// elves, the pickups and the hills are always drawn this way; only the candy cane is turned.
+// elves and the pickups are always drawn this way (the hills are drawn at their own size); only the candy cane is turned.
 #ifndef SPRITES_H
 #define SPRITES_H
 
@@ -15,7 +15,7 @@
 #define ELF_H 48
 #define ITEM_W 30  // cookie and cocoa 20 x 20
 #define ITEM_H 30
-#define HILL_H 72  // the hills picture is 96 x 48, repeated across the screen
+#define HILL_H 48  // the hills picture is 96 x 48, repeated across the screen at its own size
 
 enum { ELF_WALKER, ELF_RUNNER, ELF_HELMET };
 

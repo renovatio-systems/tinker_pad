@@ -88,10 +88,12 @@ void sp_mote(int cx, int cy, int kind, int age) {
 
 // ---- The hills ----------------------------------------------------------------------------------------------
 void sp_hill_row(uint16_t *out, int row) {
-    const uint8_t *src = sa_hill_tile.px + (row * 2 / 3) * sa_hill_tile.w;
-    for (int x = 0; x < GAME_W; x++) {
-        uint8_t c = src[(x * 2 / 3) % sa_hill_tile.w];
-        if (c) out[x] = sa_pal[c];
+    const uint8_t *src = sa_hill_tile.px + row * sa_hill_tile.w;
+    int w = sa_hill_tile.w;
+    for (int x = 0, c = 0; x < GAME_W; x++) {
+        uint8_t v = src[c];
+        if (v) out[x] = sa_pal[v];
+        if (++c == w) c = 0;
     }
 }
 

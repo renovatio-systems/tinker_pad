@@ -8,6 +8,7 @@
 #include <string.h>
 
 #include "dirty.h"
+#include "fires.h"
 #include "game.h"
 #include "gfx.h"
 #include "pico/stdlib.h"
@@ -47,7 +48,8 @@
 
 // ---- The road ----------------------------------------------------------------------------------------
 #define LANES 3
-#define ROAD_TOP 158
+#define FIRE_FEET 308 // the row the fires stand on, in the snow under the road
+#define ROAD_TOP 112 // the road sits high on the screen so there is room for the fires in the snow in front of it
 #define LANE_H 44
 #define LANE_FEET(l) (ROAD_TOP + LANE_H * (l) + LANE_H - 6) // the row feet and wheels sit on, in lane l
 #define ROAD_BOTTOM (ROAD_TOP + LANE_H * LANES)
@@ -96,6 +98,7 @@ static float difficulty(void) {
 }
 
 void play_init(void) {
+    fires_init(FIRE_FEET);
     memset(elves, 0, sizeof elves);
     memset(&pickup, 0, sizeof pickup);
     memset(motes, 0, sizeof motes);
@@ -318,6 +321,7 @@ int play_update(uint8_t held, uint8_t pressed) {
         if (f->x < -4) f->x += GAME_W + 8;
     }
 
+    fires_update(speed);
     if (shake_t > 0) shake_t--;
     if (flash_t > 0) flash_t--;
     return 0;
@@ -354,6 +358,8 @@ static void mark_changes(void) {
     for (int i = 0; i < MAX_MOTES; i++)
         if (motes[i].life) dirty_mark((int)motes[i].x - 14, (int)motes[i].y - 14, (int)motes[i].x + 14, (int)motes[i].y + 14);
     for (int i = 0; i < N_FLAKES; i++) dirty_mark((int)flakes[i].x - 3, (int)flakes[i].y - 3, (int)flakes[i].x + 4, (int)flakes[i].y + 4);
+
+    fires_mark();
 
     // a shake or a flash redraws the whole world below the scoreboard
     if (shake_t > 0 || flash_t > 0) dirty_mark(0, HUD_H, GAME_W - 1, GAME_H - 1);
@@ -407,7 +413,7 @@ static void draw_world(int sx, int sy) {
         }
     }
     // stars
-    static const uint16_t stars[][2] = {{20, 46}, {96, 40}, {170, 52}, {252, 42}, {330, 56}, {404, 44}, {452, 62}, {300, 36}};
+    static const uint16_t stars[][2] = {{20, 40}, {96, 46}, {170, 42}, {252, 52}, {330, 40}, {404, 50}, {452, 44}, {300, 56}};
     for (unsigned i = 0; i < sizeof stars / sizeof stars[0]; i++) sp_star(stars[i][0] + sx, stars[i][1] + sy);
     // lane marks: dashes that scroll
     for (int m = 1; m < LANES; m++) {
@@ -443,6 +449,7 @@ void play_draw(uint16_t *buf, int y0, int rows) {
         sy = j[shake_t & 7][1];
     }
     draw_world(sx, sy);
+    fires_draw(); // behind Santa and the elves
 
     // objects, back lane first so the front ones overlap them; Santa is in the lane he is heading for
     int santa_lane = lane;

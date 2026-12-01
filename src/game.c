@@ -24,12 +24,6 @@ static int scene;
 static uint64_t last_us, acc_us;
 #define STEP_US (1000000 / 30) // the game moves in 1/30 s steps, whatever the frame rate
 
-// cmake -DGAME_AUTOPLAY=1 starts the game by itself and plays it (swinging the cane, riding lane to lane), for measuring the frame rate
-// without anyone at the buttons. If Santa runs out of hearts it starts over.
-#ifndef GAME_AUTOPLAY
-#define GAME_AUTOPLAY 0
-#endif
-
 static void enter(int s);
 static void start_game(void) {
     play_init();
@@ -41,9 +35,6 @@ static void start_game(void) {
 void game_init(void) {
     title_init();
     scene = SC_TITLE;
-#if GAME_AUTOPLAY
-    start_game();
-#endif
 }
 
 static void enter(int s) {
@@ -63,14 +54,6 @@ void game_update(uint8_t held, uint8_t pressed) {
         break;
 
     case SC_PLAY: {
-#if GAME_AUTOPLAY
-        {
-            static unsigned n;
-            n++;
-            if (n % 10 == 0) pressed |= JOY_MID;
-            if (n % 70 == 0) pressed |= (n / 70) & 1 ? JOY_UP : JOY_DOWN;
-        }
-#endif
         if (pressed & JOY_SET) {
             enter(SC_PAUSE);
             break;
@@ -99,9 +82,6 @@ void game_update(uint8_t held, uint8_t pressed) {
 
     case SC_OVER:
         if (pressed & JOY_SET) game_init();
-#if GAME_AUTOPLAY
-        else { static int t; if (++t > 60) { t = 0; game_init(); } }
-#endif
         break;
     }
 }
