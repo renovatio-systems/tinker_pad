@@ -1,28 +1,36 @@
-// The game's pictures. Everything is drawn in code, a strip at a time, through the gfx_ helpers: the elves and the little pickups are pixel-art
-// sprites stored as rows of characters (see sprites.c), and Santa, his motorbike and the candy cane are built from rectangles, discs and lines.
+// Drawing the game's pictures (sprite_art.c) into the strip being drawn. The pictures are drawn at 3/2 of their size, nearest neighbour (no
+// smoothing): every second source pixel is one screen pixel wide, the others two, so a 24 x 32 elf is 36 x 48 on the screen. Santa, the
+// elves, the pickups and the hills are always drawn this way; only the candy cane is turned.
 #ifndef SPRITES_H
 #define SPRITES_H
 
 #include <stdint.h>
 
-#define ART 3 // one art pixel is this many screen pixels
+#define ART 1 // kept so sizes below can be multiplied by it, everything here is already in screen pixels
 
-// Where things sit, in art pixels.
-#define SANTA_W 28
-#define SANTA_H 18
-#define ELF_W 12
-#define ELF_H 16
-#define ITEM_W 10
-#define ITEM_H 10
+// Sizes on the screen, in pixels.
+#define SANTA_W 84 // bike picture 56 x 36
+#define SANTA_H 54
+#define ELF_W 36   // elf pictures 24 x 32
+#define ELF_H 48
+#define ITEM_W 30  // cookie and cocoa 20 x 20
+#define ITEM_H 30
+#define HILL_H 72  // the hills picture is 96 x 48, repeated across the screen
 
 enum { ELF_WALKER, ELF_RUNNER, ELF_HELMET };
 
 // (x, y) is the top-left corner on the screen.
-void sp_santa(int x, int y, int wheel);                       // Santa on his motorbike; `wheel` spins the spokes
-void sp_cane(int x, int y, int angle_deg, int length, int thick); // from (x, y), the way it is swung, angle 0 straight ahead, positive up
-void sp_elf(int x, int y, int kind, int frame, int hp, int spin); // spin 0..3 is the tumble after a hit, -1 for none
+void sp_santa(int x, int y, int wheel);                    // Santa and his bike; `wheel` (any number) picks the spinning wheel picture
+void sp_cane(int px, int py, int angle_deg, int big);      // swung from the grip (px, py); angle 0 straight ahead, positive up; big = cocoa
+void sp_elf(int x, int y, int kind, int frame, int hp, int spin); // frame: step count; hp 2 shows the box helmet, 1 the dented one; spin 0.. is the knocked-out tumble, -1 none
 void sp_cookie(int x, int y);
 void sp_cocoa(int x, int y, int steam);
-void sp_heart(int x, int y, int scale, int full);
+void sp_heart(int x, int y, int scale, int full);          // `scale` is not used any more: the heart is one size
+void sp_mote(int cx, int cy, int kind, int age);           // a puff of snow (kind 0) or a peppermint sparkle (1) growing as it ages, centred on (cx, cy)
+void sp_star(int x, int y);
+
+// One row of the hills (0 .. HILL_H - 1 from the top of the hills) into `out`: the hills picture repeated across the screen; where it is
+// see-through `sky` is left alone.
+void sp_hill_row(uint16_t *out, int row);
 
 #endif

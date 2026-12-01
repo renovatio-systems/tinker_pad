@@ -52,13 +52,15 @@
 #define LANE_FEET(l) (ROAD_TOP + LANE_H * (l) + LANE_H - 6) // the row feet and wheels sit on, in lane l
 #define ROAD_BOTTOM (ROAD_TOP + LANE_H * LANES)
 #define SANTA_X 36
+#define CANE_GRIP_X 54 // where the cane is held, from the top-left of the bike picture
+#define CANE_GRIP_Y 15
 #define SANTA_FRONT (SANTA_X + SANTA_W * ART) // where the front wheel ends
 #define HUD_H 34
 #define DASH 28 // a lane mark is this long, and this far apart
 
 typedef struct { float x; int lane; uint8_t kind, hp, alive, frame, dying; float own, vx, vy, dy; uint8_t hit_swing; } elf_t;
 typedef struct { float x; int lane; uint8_t kind, on; } pickup_t;
-typedef struct { float x, y, vx, vy; uint8_t life, kind; } mote_t; // snow and peppermint
+typedef struct { float x, y, vx, vy; uint8_t life, age, kind; } mote_t; // snow and peppermint
 typedef struct { float x, y, vy, drift; } flake_t;
 
 #define MAX_ELVES 10
@@ -81,7 +83,6 @@ static int wheel;
 static int best_score;
 static uint32_t rng = 1;
 
-static void make_hills(void);
 static float frand(void) {
     rng = rng * 1664525u + 1013904223u;
     return (float)(rng >> 8) / 16777216.0f;
@@ -95,7 +96,6 @@ static float difficulty(void) {
 }
 
 void play_init(void) {
-    make_hills();
     memset(elves, 0, sizeof elves);
     memset(&pickup, 0, sizeof pickup);
     memset(motes, 0, sizeof motes);
@@ -163,7 +163,7 @@ static void spawn_pickup(void) {
 }
 
 static void burst(float x, float y) { // a puff of snowflakes and peppermint sparkles
-    for (int i = 0; i < 14; i++) {
+    for (int i = 0; i < 10; i++) {
         int slot = -1;
         for (int j = 0; j < MAX_MOTES; j++) if (!motes[j].life) { slot = j; break; }
         if (slot < 0) return;
@@ -174,7 +174,8 @@ static void burst(float x, float y) { // a puff of snowflakes and peppermint spa
         m->vx = cosf(a) * sp;
         m->vy = sinf(a) * sp - 1.5f;
         m->life = (uint8_t)(10 + frand() * 8);
-        m->kind = i < 8 ? 0 : (i & 1 ? 1 : 2); // snow, then red and white sparkles
+        m->age = 0;
+        m->kind = i < 6 ? 0 : 1; // snow puffs, then peppermint sparkles
     }
 }
 
@@ -307,6 +308,7 @@ int play_update(uint8_t held, uint8_t pressed) {
         m->y += m->vy;
         m->vy += 0.18f;
         m->life--;
+        m->age++;
     }
     for (int i = 0; i < N_FLAKES; i++) {
         flake_t *f = &flakes[i];
@@ -334,8 +336,10 @@ static void mark_changes(void) {
     int sy = (int)santa_y - SANTA_H * ART;
     dirty_mark(SANTA_X - 4, sy - 6, SANTA_FRONT + 6, (int)santa_y + 4);
     if (swing_t >= 0) {
-        int reach = big_t > 0 ? CANE_REACH_BIG + 30 : CANE_REACH + 30;
-        dirty_mark(SANTA_X + 40, sy - reach, SANTA_FRONT + reach, (int)santa_y);
+        // the cane is swung from the grip, CANE_GRIP_X / _Y from the bike's top-left corner, and reaches 115 (big: 190) px; it ends up
+        // below the road line at the bottom of the swing
+        int len = big_t > 0 ? 190 : 115, down = big_t > 0 ? 140 : 85;
+        dirty_mark(SANTA_X + CANE_GRIP_X - 30, sy + CANE_GRIP_Y - len, SANTA_X + CANE_GRIP_X + len, sy + CANE_GRIP_Y + down);
     }
     for (int i = 0; i < MAX_ELVES; i++) {
         const elf_t *e = &elves[i];
@@ -348,7 +352,7 @@ static void mark_changes(void) {
         dirty_mark((int)pickup.x - 4, y - 4, (int)pickup.x + ITEM_W * ART + 4, y + ITEM_H * ART + 2);
     }
     for (int i = 0; i < MAX_MOTES; i++)
-        if (motes[i].life) dirty_mark((int)motes[i].x - 4, (int)motes[i].y - 4, (int)motes[i].x + 4, (int)motes[i].y + 4);
+        if (motes[i].life) dirty_mark((int)motes[i].x - 14, (int)motes[i].y - 14, (int)motes[i].x + 14, (int)motes[i].y + 14);
     for (int i = 0; i < N_FLAKES; i++) dirty_mark((int)flakes[i].x - 3, (int)flakes[i].y - 3, (int)flakes[i].x + 4, (int)flakes[i].y + 4);
 
     // a shake or a flash redraws the whole world below the scoreboard
@@ -372,15 +376,6 @@ static uint16_t sky_col(int y) { // from deep blue-black at the top to a lighter
     return RGB565(6 + t * 18 / 255, 8 + t * 22 / 255, 24 + t * 50 / 255);
 }
 
-static uint8_t hill_tab[GAME_W]; // the height of the far snowy hills at each column, worked out once
-
-static void make_hills(void) {
-    for (int x = 0; x < GAME_W; x++) {
-        float a = x * 0.021f, b = x * 0.047f;
-        hill_tab[x] = (uint8_t)(122 + (int)(9.0f * sinf(a) + 5.0f * sinf(b + 1.7f)));
-    }
-}
-
 // One colour across a whole row, two pixels at a time.
 static void fill_row(uint16_t *out, uint16_t c) {
     uint32_t c2 = (uint32_t)c | ((uint32_t)c << 16);
@@ -388,8 +383,7 @@ static void fill_row(uint16_t *out, uint16_t c) {
     for (int i = 0; i < GAME_W / 2; i += 4) { w[i] = c2; w[i + 1] = c2; w[i + 2] = c2; w[i + 3] = c2; }
 }
 
-#define HILL_MIN 108 // above this row there are no hills, only sky
-#define HILL_COL RGB565(168, 188, 216)
+#define HILL_TOP (ROAD_TOP - 2 - HILL_H) // the hills picture sits on the snow bank at the top of the road
 
 static void draw_world(int sx, int sy) {
     int y0 = gfx_y0(), rows = gfx_rows();
@@ -397,14 +391,11 @@ static void draw_world(int sx, int sy) {
         int y = y0 + r, wy = y - sy;
         uint16_t *out = gfx_row(y);
         if (wy < 0) wy = 0;
-        if (wy < HILL_MIN) {
+        if (wy < HILL_TOP) {
             fill_row(out, sky_col(wy));
-        } else if (wy < ROAD_TOP - 2) { // sky and hills
-            uint16_t sky = sky_col(wy);
-            for (int x = 0; x < GAME_W; x++) {
-                int wx = x - sx;
-                out[x] = (wy >= hill_tab[wx < 0 ? 0 : wx >= GAME_W ? GAME_W - 1 : wx]) ? HILL_COL : sky;
-            }
+        } else if (wy < ROAD_TOP - 2) { // sky behind the hills, and the hills
+            fill_row(out, sky_col(wy));
+            sp_hill_row(out, wy - HILL_TOP);
         } else if (wy < ROAD_TOP + 2) { // the snow bank along the top of the road
             fill_row(out, COL_SNOW);
         } else if (wy < ROAD_BOTTOM) { // the road
@@ -416,14 +407,8 @@ static void draw_world(int sx, int sy) {
         }
     }
     // stars
-    static const uint16_t stars[][2] = {{20, 14}, {58, 60}, {96, 28}, {131, 82}, {170, 20}, {214, 64}, {252, 36}, {290, 90}, {330, 18}, {366, 70},
-                                        {404, 40}, {440, 88}, {462, 22}, {188, 96}, {318, 52}, {76, 96}};
-    for (unsigned i = 0; i < sizeof stars / sizeof stars[0]; i++) {
-        int x = stars[i][0] + sx, y = stars[i][1] + sy;
-        if (y + 3 < y0 || y - 3 >= y0 + rows) continue;
-        gfx_fill(x - 1, y, 3, 1, COL_WHITE);
-        gfx_fill(x, y - 1, 1, 3, COL_WHITE);
-    }
+    static const uint16_t stars[][2] = {{20, 46}, {96, 40}, {170, 52}, {252, 42}, {330, 56}, {404, 44}, {452, 62}, {300, 36}};
+    for (unsigned i = 0; i < sizeof stars / sizeof stars[0]; i++) sp_star(stars[i][0] + sx, stars[i][1] + sy);
     // lane marks: dashes that scroll
     for (int m = 1; m < LANES; m++) {
         int y = ROAD_TOP + LANE_H * m - 1 + sy;
@@ -444,8 +429,8 @@ static void draw_lane(int l, int sx, int sy) {
     for (int i = 0; i < MAX_ELVES; i++) {
         const elf_t *e = &elves[i];
         if (!e->alive || e->lane != l) continue;
-        int spin = e->dying ? (e->frame >> 1) & 3 : -1;
-        sp_elf((int)e->x + sx, elf_y(e) + sy, e->kind, (e->frame >> 2) & 1, e->hp, spin);
+        int spin = e->dying ? e->frame >> 1 : -1;
+        sp_elf((int)e->x + sx, elf_y(e) + sy, e->kind, e->frame, e->hp, spin);
     }
 }
 
@@ -468,8 +453,7 @@ void play_draw(uint16_t *buf, int y0, int rows) {
             sp_santa(SANTA_X + sx, top, wheel);
             if (swing_t >= 0) { // the cane sweeps from high to low across the front of the bike
                 static const int8_t ang[SWING_FRAMES] = {80, 62, 44, 26, 8, -8, -24, -40, -52};
-                int reach = big_t > 0 ? CANE_REACH_BIG : CANE_REACH;
-                sp_cane(SANTA_X + sx + 57, top + 28, ang[swing_t], reach, big_t > 0 ? 8 : 6);
+                sp_cane(SANTA_X + sx + CANE_GRIP_X, top + CANE_GRIP_Y, ang[swing_t], big_t > 0);
             }
         }
     }
@@ -478,9 +462,7 @@ void play_draw(uint16_t *buf, int y0, int rows) {
     for (int i = 0; i < MAX_MOTES; i++) {
         const mote_t *m = &motes[i];
         if (!m->life) continue;
-        uint16_t c = m->kind == 0 ? COL_WHITE : m->kind == 1 ? COL_RED : RGB565(255, 220, 220);
-        int s = m->life > 6 ? 4 : 2;
-        gfx_fill((int)m->x + sx, (int)m->y + sy, s, s, c);
+        sp_mote((int)m->x + sx, (int)m->y + sy, m->kind, m->age);
     }
     for (int i = 0; i < N_FLAKES; i++) gfx_fill((int)flakes[i].x + sx, (int)flakes[i].y + sy, 3, 3, COL_WHITE);
 

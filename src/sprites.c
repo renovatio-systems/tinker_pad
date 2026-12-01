@@ -1,276 +1,167 @@
 #include "sprites.h"
 
 #include <math.h>
+#include <string.h>
 
 #include "gfx.h"
+#include "sprite_art.h"
 
-// ---- Colours ---------------------------------------------------------------------------------------
-// The letters used in the sprite rows below; '.' is transparent.
-static uint16_t colour(char c) {
-    switch (c) {
-    case 'k': return RGB565(24, 20, 30);    // black
-    case 'g': return RGB565(120, 180, 90);  // zombie green
-    case 'G': return RGB565(64, 118, 56);   // dark green
-    case 'r': return RGB565(214, 40, 48);   // red
-    case 'R': return RGB565(132, 22, 32);   // dark red
-    case 'w': return RGB565(244, 244, 252); // white
-    case 'y': return RGB565(252, 212, 64);  // yellow
-    case 'o': return RGB565(240, 140, 40);  // orange
-    case 'b': return RGB565(150, 98, 60);   // brown
-    case 'B': return RGB565(86, 54, 36);    // dark brown
-    case 'p': return RGB565(244, 150, 172); // pink
-    case 'e': return RGB565(168, 172, 184); // grey
-    case 'E': return RGB565(88, 92, 108);   // dark grey
-    case 's': return RGB565(255, 214, 176); // skin
-    case 'c': return RGB565(120, 210, 255); // ice blue
-    case 'm': return RGB565(180, 40, 120);  // magenta
-    default: return 0;
-    }
-}
-
-// Draws rows of characters, `scale` times bigger, `flip` mirrored left to right, `flipv` upside down. Only the rows in the current strip are
-// worked out.
-static void blit_rows(const char *const *rows, int w, int h, int x, int y, int scale, int flip, int flipv) {
+// ---- Drawing a picture at 3/2 size --------------------------------------------------------------------
+static void blit(const sprite_t *s, int x, int y) {
+    int W = s->w * 3 / 2, H = s->h * 3 / 2;
     int y0 = gfx_y0(), y1 = y0 + gfx_rows();
-    if (y + h * scale <= y0 || y >= y1) return;
-    for (int r = 0; r < h; r++) {
-        int ry = y + r * scale;
-        if (ry + scale <= y0 || ry >= y1) continue;
-        const char *row = rows[flipv ? h - 1 - r : r];
-        for (int c = 0; c < w; c++) {
-            char ch = row[flip ? w - 1 - c : c];
-            if (ch == '.') continue;
-            gfx_fill(x + c * scale, ry, scale, scale, colour(ch));
+    int ya = y < y0 ? y0 : y, yb = y + H > y1 ? y1 : y + H;
+    int xa = x < 0 ? 0 : x, xb = x + W > GAME_W ? GAME_W : x + W;
+    if (ya >= yb || xa >= xb) return;
+    for (int yy = ya; yy < yb; yy++) {
+        const uint8_t *row = s->px + ((yy - y) * 2 / 3) * s->w;
+        uint16_t *out = gfx_row(yy);
+        for (int xx = xa; xx < xb; xx++) {
+            uint8_t c = row[(xx - x) * 2 / 3];
+            if (c) out[xx] = sa_pal[c];
         }
     }
 }
 
-// ---- Elves -------------------------------------------------------------------------------------------
-// Zombie elves facing left (they shamble toward Santa): a pointed striped hat, green skin, red eyes, arms stretched out in front, curly boots.
-// Hat colours ('r' / 'G' for the walkers, 'o' / 'y' for the runners) are swapped in by letter below.
-static const char *const ELF_A[ELF_H] = {
-    ".....R......",
-    "....RrR.....",
-    "...RGrGR....",
-    "..RrGrGrR...",
-    ".RRRRRRRRR..",
-    "..gggggggg..",
-    "..gmgggmgg..",
-    "..gggggggg..",
-    "...gGGGGg...",
-    "ggrrrrrrrr..",
-    "gggrrGrrrr..",
-    "..rrrrrrr...",
-    "..kkkkkkk...",
-    "..gg...gg...",
-    "..gg...gg...",
-    ".kkk...kkk..",
-};
-static const char *const ELF_B[ELF_H] = {
-    ".....R......",
-    "....RrR.....",
-    "...RGrGR....",
-    "..RrGrGrR...",
-    ".RRRRRRRRR..",
-    "..gggggggg..",
-    "..gmgggmgg..",
-    "..gggggggg..",
-    "...gGGGGg...",
-    "ggrrrrrrrr..",
-    "gggrrGrrrr..",
-    "..rrrrrrr...",
-    "..kkkkkkk...",
-    "...gg.gg....",
-    "...gg.gg....",
-    "..kkk.kkk...",
-};
-// A gift box worn as a helmet: green paper, gold ribbon and bow (it sits over the top of the elf's head).
-#define HELM_W 10
-#define HELM_H 6
-static const char *const HELMET[HELM_H] = {
-    "..yy..yy..",
-    "...yyyy...",
-    "wwwwyywwww",
-    "wwwwyywwww",
-    "yyyyyyyyyy",
-    "wwwwyywwww",
-};
-
-// The hat colours are drawn by swapping letters, so the runners can have an orange and yellow hat without a second picture.
-static const char *const *hat_swap(const char *const *src, char from1, char to1, char from2, char to2, const char **tmp) {
-    static char buf[2][ELF_H][ELF_W + 1];
-    static int which;
-    which ^= 1;
-    for (int r = 0; r < ELF_H; r++) {
-        for (int c = 0; c < ELF_W; c++) {
-            char ch = src[r][c];
-            if (r < 5) { if (ch == from1) ch = to1; else if (ch == from2) ch = to2; }
-            buf[which][r][c] = ch;
-        }
-        buf[which][r][ELF_W] = 0;
-        tmp[r] = buf[which][r];
-    }
-    return tmp;
-}
-
+// ---- Elves ----------------------------------------------------------------------------------------------
 void sp_elf(int x, int y, int kind, int frame, int hp, int spin) {
-    const char *tmp[ELF_H];
-    const char *const *art = frame ? ELF_B : ELF_A;
-    if (kind == ELF_RUNNER) art = hat_swap(art, 'r', 'o', 'G', 'y', tmp); // orange and yellow, and leaning in: shifted left a little
-    int flip = 0, flipv = 0;
-    if (spin >= 0) { // the tumble: over, upside down, back
-        static const uint8_t f[4][2] = {{0, 0}, {0, 1}, {1, 1}, {1, 0}};
-        flip = f[spin & 3][0];
-        flipv = f[spin & 3][1];
+    if (spin >= 0) { // the knocked-out tumble: three pictures, lined up on the middle of the elf
+        static const sprite_t *const ko[3] = {&sa_elf_ko_1, &sa_elf_ko_2, &sa_elf_ko_3};
+        static const int8_t dy[3] = {0, 2, 3};
+        int k = spin % 3;
+        blit(ko[k], x, y + dy[k]);
+        return;
     }
-    blit_rows(art, ELF_W, ELF_H, x - (kind == ELF_RUNNER ? ART : 0), y, ART, flip, flipv);
-    if (kind == ELF_HELMET && hp > 0 && spin < 0) blit_rows(HELMET, HELM_W, HELM_H, x + ART, y - ART, ART, 0, 0);
+    const sprite_t *s;
+    int bob = 0;
+    if (kind == ELF_RUNNER) s = (frame >> 1) & 1 ? &sa_elf_runner_b : &sa_elf_runner_a; // runners step twice as fast
+    else if (kind == ELF_HELMET) { s = &sa_elf_helmet; bob = (frame >> 2) & 1 ? -1 : 0; } // one picture only, so it bobs a little
+    else s = (frame >> 2) & 1 ? &sa_elf_walker_b : &sa_elf_walker_a;
+    blit(s, x, y + bob);
+    if (kind == ELF_HELMET && hp > 0) blit(hp > 1 ? &sa_helmet_box : &sa_helmet_box_dented, x + 3, y - 3 + bob); // worn on the head
 }
 
-// ---- Pickups ----------------------------------------------------------------------------------------
-static const char *const COOKIE[ITEM_H] = {
-    "...bbbb...",
-    "..bbbbbb..",
-    ".bbBbbbBb.",
-    "bbbbbbbbbb",
-    "bBbbbbBbbb",
-    "bbbbBbbbbb",
-    "bbbbbbbbBb",
-    ".bbBbbbbb.",
-    "..bbbbbb..",
-    "...bbbb...",
-};
-static const char *const COCOA[ITEM_H] = {
-    "..w...w...",
-    "...w.w....",
-    "..........",
-    "BBBBBBBB..",
-    "BbbbbbbBBB",
-    "wwwwwwwwBB",
-    "wwwwwwwwwB",
-    "wwwwwwwwBB",
-    "wwwwwwww..",
-    ".wwwwww...",
-};
-static const char *const COCOA_B[ITEM_H] = {
-    "...w...w..",
-    "....w.w...",
-    "..........",
-    "BBBBBBBB..",
-    "BbbbbbbBBB",
-    "wwwwwwwwBB",
-    "wwwwwwwwwB",
-    "wwwwwwwwBB",
-    "wwwwwwww..",
-    ".wwwwww...",
-};
-void sp_cookie(int x, int y) { blit_rows(COOKIE, ITEM_W, ITEM_H, x, y, ART, 0, 0); }
-void sp_cocoa(int x, int y, int steam) { blit_rows(steam ? COCOA_B : COCOA, ITEM_W, ITEM_H, x, y, ART, 0, 0); }
-
-static const char *const HEART[8] = {
-    ".rr...rr.",
-    "rrrr.rrrr",
-    "rrrrrrrrr",
-    "rrrrrrrrr",
-    ".rrrrrrr.",
-    "..rrrrr..",
-    "...rrr...",
-    "....r....",
-};
-static const char *const HEART_EMPTY[8] = {
-    ".EE...EE.",
-    "E..E.E..E",
-    "E.......E",
-    "E.......E",
-    ".E.....E.",
-    "..E...E..",
-    "...E.E...",
-    "....E....",
-};
-void sp_heart(int x, int y, int scale, int full) { blit_rows(full ? HEART : HEART_EMPTY, 9, 8, x, y, scale, 0, 0); }
-
-// ---- Santa and the bike -------------------------------------------------------------------------------
-// Built from rectangles and discs, in art pixels from the top-left corner (x, y) of the 28 x 18 box.
-static void box(int x, int y, int ax, int ay, int aw, int ah, uint16_t c) { gfx_fill(x + ax * ART, y + ay * ART, aw * ART, ah * ART, c); }
-
-// A disc of radius r (in art pixels) around (ax, ay).
-static void disc(int x, int y, int ax2, int ay2, int r2, uint16_t c) { // positions in half art pixels, so wheels can sit between pixels
-    int r = r2; // half-pixel radius
+// ---- Pickups, hearts, puffs, stars ------------------------------------------------------------------------
+void sp_cookie(int x, int y) { blit(&sa_cookie, x, y); }
+void sp_cocoa(int x, int y, int steam) { blit(steam ? &sa_cocoa_b : &sa_cocoa_a, x, y); }
+void sp_heart(int x, int y, int scale, int full) {
+    (void)scale;
+    blit(full ? &sa_heart_full : &sa_heart_empty, x, y);
+}
+void sp_star(int x, int y) {
     int y0 = gfx_y0(), y1 = y0 + gfx_rows();
-    int cy = y + ay2 * ART / 2, cx = x + ax2 * ART / 2, R = r * ART / 2;
-    if (cy + R < y0 || cy - R >= y1) return;
-    for (int dy = -R; dy <= R; dy++) {
-        int yy = cy + dy;
+    if (y + sa_star.h <= y0 || y >= y1) return;
+    for (int r = 0; r < sa_star.h; r++) { // stars are drawn at their own size, they are small
+        int yy = y + r;
         if (yy < y0 || yy >= y1) continue;
-        int dx = (int)(sqrtf((float)(R * R - dy * dy)) + 0.5f);
-        gfx_fill(cx - dx, yy, 2 * dx + 1, 1, c);
+        uint16_t *out = gfx_row(yy);
+        for (int c = 0; c < sa_star.w; c++) {
+            uint8_t v = sa_star.px[r * sa_star.w + c];
+            int xx = x + c;
+            if (v && xx >= 0 && xx < GAME_W) out[xx] = sa_pal[v];
+        }
     }
 }
+void sp_mote(int cx, int cy, int kind, int age) {
+    static const sprite_t *const puff[3] = {&sa_puff_1, &sa_puff_2, &sa_puff_3};
+    static const sprite_t *const spark[3] = {&sa_sparkle_1, &sa_sparkle_2, &sa_sparkle_3};
+    int f = age < 4 ? 0 : age < 8 ? 1 : 2;
+    blit(kind == 0 ? puff[f] : spark[f], cx - 12, cy - 12);
+}
+
+// ---- The hills ----------------------------------------------------------------------------------------------
+void sp_hill_row(uint16_t *out, int row) {
+    const uint8_t *src = sa_hill_tile.px + (row * 2 / 3) * sa_hill_tile.w;
+    for (int x = 0; x < GAME_W; x++) {
+        uint8_t c = src[(x * 2 / 3) % sa_hill_tile.w];
+        if (c) out[x] = sa_pal[c];
+    }
+}
+
+// ---- Santa and the bike -------------------------------------------------------------------------------------
+// The bike picture has its two wheels drawn in (a thick tyre and a still hub); the spinning wheel pictures are drawn over the hubs, centred
+// on them. Their places are in source pixels, both even so the 3/2 stretch lines up with the bike's.
+#define WHEEL_REAR_X 2
+#define WHEEL_FRONT_X 34
+#define WHEEL_Y 16
 
 void sp_santa(int x, int y, int wheel) {
-    const uint16_t K = RGB565(24, 20, 30), RED = RGB565(214, 40, 48), DRED = RGB565(132, 22, 32), W = RGB565(244, 244, 252);
-    const uint16_t G = RGB565(168, 172, 184), DG = RGB565(88, 92, 108), Y = RGB565(252, 212, 64), SKIN = RGB565(255, 214, 176);
-    // wheels: tyre, rim, hub, and a spoke that turns
-    for (int w = 0; w < 2; w++) {
-        int cx = w ? 46 : 10, cy = 27; // in half art pixels: wheel centres at (5, 13.5) and (23, 13.5)
-        disc(x, y, cx, cy, 8, K);
-        disc(x, y, cx, cy, 5, G);
-        disc(x, y, cx, cy, 2, DG);
-        int sx = cx * ART / 2 + x, sy = cy * ART / 2 + y;
-        int off = (wheel & 3) * 2; // the spoke jumps round
-        static const int8_t sp[4][2] = {{0, -6}, {5, -3}, {6, 3}, {-3, 5}};
-        gfx_fill(sx + sp[(wheel + w) & 3][0] * ART / 3 - 1, sy + sp[(wheel + w) & 3][1] * ART / 3 - 1, 3, 3, W);
-        (void)off;
-    }
-    // the bike: swing arm, engine, red tank with a white stripe, seat, fork, handlebar, mudguard, lamp, exhaust
-    box(x, y, 6, 12, 8, 2, DG);
-    box(x, y, 9, 10, 7, 4, G);
-    box(x, y, 10, 11, 5, 1, DG);
-    box(x, y, 10, 8, 9, 3, RED);
-    box(x, y, 10, 9, 9, 1, W);
-    box(x, y, 6, 8, 5, 2, K);
-    box(x, y, 20, 8, 2, 7, G);
-    box(x, y, 18, 7, 5, 1, K);
-    box(x, y, 19, 6, 2, 1, K);
-    box(x, y, 21, 9, 5, 1, DG);
-    box(x, y, 24, 8, 3, 3, Y);
-    box(x, y, 25, 9, 2, 1, W);
-    box(x, y, 0, 13, 6, 1, DG);
-    // Santa: hat blowing back, face with dark glasses, beard, red coat with a belt, arm to the handlebar, boot on the peg
-    box(x, y, 7, 0, 2, 2, W);               // pompom
-    box(x, y, 8, 1, 6, 3, RED);             // hat
-    box(x, y, 5, 3, 3, 2, RED);             // the tail of the hat
-    box(x, y, 4, 4, 2, 2, W);
-    box(x, y, 8, 4, 7, 1, W);               // brim
-    box(x, y, 10, 5, 5, 3, SKIN);           // face
-    box(x, y, 12, 5, 3, 1, K);              // glasses
-    box(x, y, 10, 8, 5, 3, W);              // beard
-    box(x, y, 7, 7, 5, 5, RED);             // coat
-    box(x, y, 7, 11, 6, 1, K);              // belt
-    box(x, y, 9, 11, 2, 1, Y);              // buckle
-    box(x, y, 12, 8, 7, 2, RED);            // arm
-    box(x, y, 19, 8, 2, 2, K);              // glove
-    box(x, y, 9, 11, 6, 3, DRED);           // leg
-    box(x, y, 13, 13, 3, 2, K);             // boot
+    static const sprite_t *const wh[4] = {&sa_wheel_1, &sa_wheel_2, &sa_wheel_3, &sa_wheel_4};
+    blit(&sa_santa_bike, x, y);
+    blit(wh[wheel & 3], x + WHEEL_REAR_X * 3 / 2, y + WHEEL_Y * 3 / 2);
+    blit(wh[(wheel + 2) & 3], x + WHEEL_FRONT_X * 3 / 2, y + WHEEL_Y * 3 / 2); // the other wheel is two steps on, so they do not turn in step
 }
 
-// ---- The candy cane --------------------------------------------------------------------------------------
-// A stripe of red and white squares along a line from (x, y), and a hook at the end. `angle_deg` 0 is straight ahead, positive is up.
-void sp_cane(int x, int y, int angle_deg, int length, int thick) {
-    float a = angle_deg * 0.0174533f, ca = cosf(a), sa = sinf(a);
-    const uint16_t R = RGB565(214, 40, 48), W = RGB565(244, 244, 252);
-    int y0 = gfx_y0(), y1 = y0 + gfx_rows();
-    int step = thick;
-    float tx = x, ty = y;
-    for (int d = 0; d <= length; d += step) {
-        tx = x + ca * d;
-        ty = y - sa * d;
-        int py = (int)ty - thick / 2;
-        if (py + thick <= y0 || py >= y1) continue;
-        gfx_fill((int)tx - thick / 2, py, thick, thick, ((d / (2 * step)) & 1) ? W : R);
+// ---- The candy cane ------------------------------------------------------------------------------------------
+// The cane is put together once from the supplied pieces: one or two striped bars end to end, and the hook turned a quarter turn so its crook
+// points up at the far end. It is then drawn turned to the swing angle, still nearest neighbour (each screen pixel looks up the one source
+// pixel it lands on).
+#define BAR_W 48
+#define BAR_H 16
+#define HOOK_W 16
+#define HOOK_H 20
+#define CANE_ROWS 20      // 16 for the bar and 4 more for the hook above it
+#define CANE_BAR_Y 4
+#define CANE_PIVOT_Y 12   // the middle of the bar, in the cane picture
+#define CANE_MAX_W (BAR_W * 2 + HOOK_H)
+
+static uint8_t cane_px[2][CANE_ROWS * CANE_MAX_W];
+static sprite_t cane_img[2];
+static int cane_ready;
+
+static void cane_build(void) {
+    for (int big = 0; big < 2; big++) {
+        int bars = big ? 2 : 1, w = bars * BAR_W + HOOK_H;
+        uint8_t *px = cane_px[big];
+        memset(px, 0, sizeof cane_px[big]);
+        for (int b = 0; b < bars; b++)
+            for (int r = 0; r < BAR_H; r++)
+                memcpy(px + (CANE_BAR_Y + r) * w + b * BAR_W, sa_cane_segment.px + r * BAR_W, BAR_W);
+        for (int hy = 0; hy < HOOK_W; hy++) // the hook, a quarter turn clockwise: the new picture's (x, y) is the old one's (y, HOOK_H - 1 - x)
+            for (int hx = 0; hx < HOOK_H; hx++) {
+                uint8_t c = sa_cane_hook.px[(HOOK_H - 1 - hx) * HOOK_W + hy];
+                if (c) px[hy * w + bars * BAR_W + hx] = c;
+            }
+        cane_img[big] = (sprite_t){(uint8_t)w, CANE_ROWS, px};
     }
-    // the hook: two squares curling up and back from the tip
-    int hx = (int)tx, hy = (int)ty;
-    gfx_fill(hx - thick / 2, hy - thick - thick / 2, thick, thick, R);
-    gfx_fill(hx - thick - thick / 2, hy - 2 * thick - thick / 2 + 1, thick, thick, W);
+    cane_ready = 1;
+}
+
+void sp_cane(int px, int py, int angle_deg, int big) {
+    if (!cane_ready) cane_build();
+    const sprite_t *s = &cane_img[big ? 1 : 0];
+    float a = angle_deg * 0.0174533f, ca = cosf(a), sa = sinf(a);
+    // the corners of the picture, 3/2 bigger, turned, to know which screen pixels to look at
+    float cxs[4] = {0, (float)s->w, 0, (float)s->w}, cys[4] = {-CANE_PIVOT_Y, -CANE_PIVOT_Y, (float)(CANE_ROWS - CANE_PIVOT_Y), (float)(CANE_ROWS - CANE_PIVOT_Y)};
+    float minx = 1e9f, maxx = -1e9f, miny = 1e9f, maxy = -1e9f;
+    for (int i = 0; i < 4; i++) {
+        float lx = cxs[i] * 1.5f, ly = cys[i] * 1.5f;
+        float sx = lx * ca + ly * sa, sy = -lx * sa + ly * ca;
+        if (sx < minx) minx = sx;
+        if (sx > maxx) maxx = sx;
+        if (sy < miny) miny = sy;
+        if (sy > maxy) maxy = sy;
+    }
+    int y0 = gfx_y0(), y1 = y0 + gfx_rows();
+    int ya = py + (int)miny - 1, yb = py + (int)maxy + 2, xa = px + (int)minx - 1, xb = px + (int)maxx + 2;
+    if (ya < y0) ya = y0;
+    if (yb > y1) yb = y1;
+    if (xa < 0) xa = 0;
+    if (xb > GAME_W) xb = GAME_W;
+    if (ya >= yb || xa >= xb) return;
+    // screen offset (dx, dy) from the grip -> position along the cane (lx) and across it (ly), then 2/3 to go to source pixels: fixed point 16.16
+    const int32_t k = (int32_t)(65536.0f * 2.0f / 3.0f);
+    int32_t ux = (int32_t)(ca * k), uy = (int32_t)(sa * k); // one pixel right: lx grows by ux, ly by vx
+    int32_t vx = (int32_t)(sa * k), vy = (int32_t)(ca * k); // one pixel down: lx falls by uy, ly grows by vy
+    for (int yy = ya; yy < yb; yy++) {
+        int dx = xa - px, dy = yy - py;
+        int32_t lx = dx * ux - dy * uy + 32768, ly = dx * vx + dy * vy + (CANE_PIVOT_Y << 16) + 32768;
+        uint16_t *out = gfx_row(yy);
+        for (int xx = xa; xx < xb; xx++, lx += ux, ly += vx) {
+            int sx = lx >> 16, sy = ly >> 16;
+            if ((unsigned)sx >= s->w || (unsigned)sy >= CANE_ROWS) continue;
+            uint8_t c = s->px[sy * s->w + sx];
+            if (c) out[xx] = sa_pal[c];
+        }
+    }
 }
