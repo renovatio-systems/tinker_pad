@@ -2,7 +2,7 @@
 
 #include <string.h>
 
-#include "font5x7.h"
+#include "gothic.h"
 
 static uint16_t *strip;
 static int strip_y0, strip_rows;
@@ -69,20 +69,23 @@ void gfx_tint_red(int x, int y, int w, int h, int amount) {
     }
 }
 
-int gfx_text_width(const char *s, int scale) {
-    int n = (int)strlen(s);
-    return n ? n * 6 * scale - scale : 0;
+// ---- Text in the gothic font ---------------------------------------------------------------------------
+// (x, y) is the top-left of the line; the letters are 1-bit pictures, drawn in colour c.
+int gfx_text_width(const char *s, const gothic_font_t *f) {
+    int w = 0;
+    for (; *s; s++) w += (*s >= 32 && *s < 127) ? f->glyphs[*s - 32].adv : 0;
+    return w;
 }
 
-void gfx_text(int x, int y, const char *s, uint16_t c, int scale) {
-    if (y + 7 * scale <= strip_y0 || y >= strip_y0 + strip_rows) return; // not in this strip
-    for (; *s; s++, x += 6 * scale) {
-        const uint8_t *cols = font5x7_glyph(*s);
-        for (int gx = 0; gx < 5; gx++)
-            for (int gy = 0; gy < 7; gy++)
-                if ((cols[gx] >> gy) & 1) gfx_fill(x + gx * scale, y + gy * scale, scale, scale, c);
+void gfx_text(int x, int y, const char *s, uint16_t c, const gothic_font_t *f) {
+    if (y + f->height <= strip_y0 || y >= strip_y0 + strip_rows) return; // not in this strip
+    for (; *s; s++) {
+        if (*s < 32 || *s >= 127) continue;
+        const gothic_glyph_t *g = &f->glyphs[*s - 32];
+        gfx_bitmap(x + g->x0, y, f->bits + g->offset, g->w, f->height, c);
+        x += g->adv;
     }
 }
 
-void gfx_text_centred(int y, const char *s, uint16_t c, int scale) { gfx_text((GAME_W - gfx_text_width(s, scale)) / 2, y, s, c, scale); }
-void gfx_text_right(int right, int y, const char *s, uint16_t c, int scale) { gfx_text(right - gfx_text_width(s, scale), y, s, c, scale); }
+void gfx_text_centred(int y, const char *s, uint16_t c, const gothic_font_t *f) { gfx_text((GAME_W - gfx_text_width(s, f)) / 2, y, s, c, f); }
+void gfx_text_right(int right, int y, const char *s, uint16_t c, const gothic_font_t *f) { gfx_text(right - gfx_text_width(s, f), y, s, c, f); }

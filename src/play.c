@@ -474,10 +474,10 @@ void play_draw(uint16_t *buf, int y0, int rows) {
     for (int i = 0; i < HEARTS_MAX; i++) sp_heart(8 + i * 36, 5, 3, i < hearts);
     char buf2[24];
     snprintf(buf2, sizeof buf2, "%d", score);
-    gfx_text_right(GAME_W - 10, 8, buf2, COL_WHITE, 3);
+    gfx_text_right(GAME_W - 10, 0, buf2, COL_WHITE, &gothic_medium);
     if (combo > 1) {
-        snprintf(buf2, sizeof buf2, "X%d", combo);
-        gfx_text_right(GAME_W - 10 - gfx_text_width("0000000", 3) - 10, 10, buf2, COL_GOLD, 2);
+        snprintf(buf2, sizeof buf2, "x%d", combo);
+        gfx_text_right(GAME_W - 10 - gfx_text_width("0000000", &gothic_medium) - 10, 6, buf2, COL_GOLD, &gothic_small);
     }
-    if (big_t > 0) gfx_text(140, 10, "BIG CANE", RGB565(120, 210, 255), 2);
+    if (big_t > 0) gfx_text(140, 6, "Big cane", RGB565(120, 210, 255), &gothic_small);
 }

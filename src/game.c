@@ -115,16 +115,16 @@ void game_draw(uint16_t *buf, int y0, int rows) {
     if (scene == SC_PAUSE) {
         gfx_shade(0, 34, GAME_W, GAME_H - 34);
         gfx_bitmap((GAME_W - TEXT_PAUSED_W) / 2, 90, text_paused, TEXT_PAUSED_W, TEXT_PAUSED_H, COL_WHITE);
-        gfx_text_centred(200, "SET TO RESUME", COL_GOLD, 3);
+        gfx_text_centred(200, "Set to resume", COL_GOLD, &gothic_medium);
     } else if (scene == SC_OVER) {
         char line[32];
         gfx_shade(0, 34, GAME_W, GAME_H - 34);
         gfx_bitmap((GAME_W - TEXT_GAMEOVER_W) / 2, 46, text_gameover, TEXT_GAMEOVER_W, TEXT_GAMEOVER_H, COL_RED);
-        snprintf(line, sizeof line, "SCORE %d", play_score());
-        gfx_text_centred(138, line, COL_WHITE, 4);
-        snprintf(line, sizeof line, "BEST %d", play_best());
-        gfx_text_centred(182, line, COL_GOLD, 3);
-        gfx_text_centred(240, "SET FOR THE TITLE", COL_WHITE, 2);
+        snprintf(line, sizeof line, "Score %d", play_score());
+        gfx_text_centred(124, line, COL_WHITE, &gothic_large);
+        snprintf(line, sizeof line, "Best %d", play_best());
+        gfx_text_centred(184, line, COL_GOLD, &gothic_medium);
+        gfx_text_centred(246, "Set for the title", COL_WHITE, &gothic_small);
     }
 }
 
