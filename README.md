@@ -1,120 +1,35 @@
-# tinker_pad
+# Ninja Invasion
 
-A starter kit for a microcontroller game or gadget. It runs on an RP2040 or RP2350 USB stick
-with a 3.5" ILI9488 display (480 × 320, landscape) and a 5-button joystick. The code is C with the
-Raspberry Pi Pico SDK. There is no sound hardware and no operating system.
+A jungle action game for the Tinker Pad. The ninja Jimmy Bob fights through nine levels of skeletons and ghosts, then takes on the Mega Boss. Coins and bought armour are saved in the board's flash, so they survive power-off and RST, and only flashing new firmware erases them.
 
-Out of the box it runs a small demo: a title, a box you move with the joystick,
-and a button legend that lights up while you hold each button. Replace `src/game.c` with your own
-game. `agent_jatayu` is a full game built on this kit.
+## Hardware
 
-## Controls (demo)
+Tinker Pad is an RP2040 or RP2350 USB stick with a 3.5" ILI9488 display (480 × 320, landscape), a 5-way joystick (UP, DOWN, LEFT, RIGHT and MID) and two buttons, SET and RST. There is no sound hardware and no operating system, and the code is C with the Raspberry Pi Pico SDK. The wiring, the pinout and photos of the board are in [docs/hardware.md](docs/hardware.md).
+
+## The game
+
+Walk, jump and attack with a crossbow or a samurai sword to clear every wave, and Jimmy Bob has five hearts to last the level. Kills, streaks and accurate shots earn coins, which you spend in the shop on armour for Jimmy Bob and his sidekicks.
+
+## Levels
+
+There are nine themed levels (Night Sky, Sunny Sky, Race Track, Graveyard, Mansion, Forest, Lava Bridge, Football Pitch and Desert). Level 10 is the Big Boss fight, and the shop opens after each level.
+
+## Characters
+
+Jimmy Bob is the hero, and from level 2 a random sidekick joins him: a golden eagle that fires lasers, a yellow living banana that throws peels, or a Tasmanian devil. The enemies are skeletons, which only the sword can kill, ghosts that take either weapon, and the Mega Boss, who shoots snake poison darts.
+
+## Controls
 
 | Button | Action |
 |---|---|
-| UP / DOWN / LEFT / RIGHT | Move the box |
-| MID (centre) | Change the box's colour |
-| SET | Pause and resume |
-| RST | Reset the canvas |
-
-The stick's own RST button resets the microcontroller, which restarts the firmware.
-
-## Display diagnostic
-
-Hold **MID** while you power the board on. The screen shows red, green and blue bands with a
-white border, then solid colours. Use this to check the wiring and the panel settings in
-`src/config.h`.
-
-## Building
-
-You need:
-
-- CMake 3.13 or newer
-- The Arm GCC toolchain (`arm-none-eabi-gcc`)
-- The Pico SDK, version 2.x (tested with 2.3.1)
-
-```sh
-export PICO_SDK_PATH=/path/to/pico-sdk
-cmake -B build -DCMAKE_BUILD_TYPE=Release
-cmake --build build -j
-```
-
-The output is `build/src/tinker_pad.uf2` (and `tinker_pad.elf`). The CMake default board is
-`pico2` (RP2350). Pass `-DPICO_BOARD=rp2040_usb_stick` for the RP2040 USB stick, or `-DPICO_BOARD=pico` for a
-standard Pico.
-
-## Flashing
-
-Either of these works:
-
-- **Button:** hold **BOOT** while you plug the stick in. It appears as a drive named `RPI-RP2`
-  (or `RP2350`). Copy `tinker_pad.uf2` onto it.
-- **Command line:** `picotool load -x build/src/tinker_pad.uf2`
-
-## Project layout
-
-```
-src/game.c        your game: edit this
-src/game.h        the three functions the firmware calls
-src/main.c        the main loop, display update and diagnostic screen: leave alone
-src/config.h      pins, panel offsets and the SPI clock
-src/input.c/h     buttons, debounced
-src/led.c/h       the RGB LED on the RP2350 board
-src/ws2812.pio    PIO program for the RGB LED
-lib/ili9488/      display driver (3.5" ILI9488)
-lib/font5x7/      5x7 text font
-boards/           board definition for the RP2040 USB stick
-docs/hardware.md  wiring and panel notes
-```
-
-## Wiring
-
-Display (SPI0 on the GP0–GP8 edge):
-
-| Signal | Pin |
-|---|---|
-| SCK | GP2 |
-| SDI (MOSI) | GP3 |
-| SDO (MISO) | GP4 |
-| CS | GP5 |
-| DC | GP6 |
-| RST | GP7 |
-| Backlight | Tied to 3V3 |
-
-Joystick and buttons (each switches to GND, internal pull-ups are used):
-
-| Button | Pin |
-|---|---|
-| UP | GP26 |
-| DOWN | GP27 |
-| LEFT | GP28 |
-| RIGHT | GP15 |
-| MID | GP14 |
-| SET | GP0 |
-| RST (game restart) | GP8 |
-
-The RP2350 USB board also has an RGB LED (WS2812B) on GP22. It runs a short red, green, blue,
-white test at boot. The RP2040 stick has no LED.
-
-See [docs/hardware.md](docs/hardware.md) for the full pinout and board photos.
-
-## Writing your game
-
-`game.h` has three functions, and `main.c` calls them in this order every tick:
-
-1. `game_init()` once at power-up, and again when RST is pressed.
-2. `game_update(held, pressed)` once per tick. `held` lists the buttons down now.
-   `pressed` lists the buttons that went down since the last tick.
-3. `game_draw(buf, y0, rows)` several times per tick, once for each strip of rows. Draw everything
-   into `buf`, which holds `rows` rows of the frame starting at row `y0`. Anything outside those rows
-   is clipped away.
-
-Coordinates are in pixels: x from 0 to 479, y from 0 to 319. `buf` is a flat array of RGB565
-pixels, row by row. Use `RGB565(r, g, b)` for colours.
-
-Start by changing the colours, the speed and the text. Then add your own variables next to the
-box's, and draw them in `game_draw()`.
-
-## License
-
-MIT. See [LICENSE](LICENSE).
+| SET (title) | Start |
+| MID (title) | Armour shop |
+| LEFT / RIGHT | Walk |
+| UP | Jump |
+| MID | Attack with the weapon in hand |
+| SET | Switch between crossbow and sword |
+| RST | Ask "reset the game?". RST again resets, SET goes back to the game |
+| SET (level clear) | Carry on to the shop and the next level |
+| SET (out of hearts) | Try the level again, coins are kept |
+| UP / DOWN / LEFT / RIGHT (shop) | Pick the character and the armour |
+| MID (shop) | Buy or wear. UP from the top row selects the back arrow, and MID leaves |
