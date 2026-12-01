@@ -66,7 +66,10 @@ The firmware uses these defaults from the ILI9488 driver. Run the diagnostic fir
 - **Orientation and colour order** (`ILI9488_MADCTL` in `lib/ili9488/include/ili9488.h`,
   currently 0x28, landscape BGR). Mirrored or upside-down output: try 0xE8. Swapped red
   and blue: clear the BGR bit (0x08).
-- **SPI clock** (`SPI_BAUD` in `src/config.h`). Drop it to 15 MHz if the picture is noisy.
+- **SPI clock.** Commands use `SPI_BAUD` in `src/config.h`. The picture itself goes out through a PIO
+  state machine at the pixel clock, chosen when you configure the build: `cmake -DILI9488_PIXEL_MHZ=20`
+  (or 25, 30, 37.5; the default is 30). The panel is rated for about 20 MHz, so the faster settings are
+  overclocks. If the picture is noisy or has lines, pick a lower one.
 - **Frame rate.** A full frame is 460 KB, so the firmware sends only the strips that
   changed. Fast-moving pictures will still update at a few frames a second.
 
