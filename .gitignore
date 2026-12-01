@@ -1,6 +1,7 @@
 # Build output
 build/
 build-*/
+b2350/
 *.uf2
 *.elf
 *.bin
