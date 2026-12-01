@@ -1,0 +1,6 @@
+release Starter demo: a box you move with the joystick (commit c414cf4)
+doom_fire PSX Doom fire effect (commit 42d6751)
+flocking_boids Swallows and fish on a lake, play either side (commit c026189)
+ninja_invasion Jimmy Bob's jungle action game with a shop (commit 83f43d7)
+reckalambo Jaguar wrecks a car with a hammer (commit fb96b21)
+agent_jatayu Jatayu fights Ravana's Rakshasas, four levels (commit 9c979ec)

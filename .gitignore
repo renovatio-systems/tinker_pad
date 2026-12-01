@@ -17,3 +17,6 @@ b2350/
 .idea/
 *.swp
 .DS_Store
+
+# Prebuilt firmware images for every branch (the *.uf2 rule above would otherwise hide them)
+!artefacts/*.uf2
