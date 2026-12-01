@@ -1,9 +1,21 @@
 add_executable(tinker_pad main.c game.c input.c led.c)
 
+# cmake -DFPS_REPORT=1 prints the frame rate over USB serial once a second.
+option(FPS_REPORT "print fps over USB serial" OFF)
+if(FPS_REPORT)
+    target_compile_definitions(tinker_pad PRIVATE FPS_REPORT=1)
+endif()
+
+# cmake -DPX_PROFILE=1 prints how long each effect takes over USB serial.
+option(PX_PROFILE "print effect timings over USB serial" OFF)
+if(PX_PROFILE)
+    target_compile_definitions(tinker_pad PRIVATE PX_PROFILE=1)
+endif()
+
 pico_generate_pio_header(tinker_pad ${CMAKE_CURRENT_LIST_DIR}/ws2812.pio)
 
 target_include_directories(tinker_pad PRIVATE ${CMAKE_CURRENT_LIST_DIR})
-target_link_libraries(tinker_pad PRIVATE ili9488 font5x7 pico_stdlib hardware_pio)
+target_link_libraries(tinker_pad PRIVATE ili9488 font5x7 pixelfx pico_stdlib hardware_pio)
 target_compile_options(tinker_pad PRIVATE -Wall)
 
 pico_set_program_name(tinker_pad "tinker_pad")

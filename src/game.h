@@ -1,6 +1,7 @@
 #ifndef GAME_API_H
 #define GAME_API_H
 
+#include <stdbool.h>
 #include <stdint.h>
 
 #include "ili9488.h"
@@ -23,5 +24,11 @@ void game_update(uint8_t held, uint8_t pressed);
 // row by row. Anything outside those rows is clipped away, so the game draws every
 // strip in turn with the same code.
 void game_draw(uint16_t *buf, int y0, int rows);
+
+// Optional. main.c calls game_strip_wanted() before drawing each strip: return false when nothing in it can have
+// changed, and it is skipped. game_strip_span() says which columns of a strip can change: only those are checked
+// and sent. Defaults in main.c: every strip, all columns.
+bool game_strip_wanted(int strip);
+void game_strip_span(int strip, int *x0, int *x1);
 
 #endif

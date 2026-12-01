@@ -15,12 +15,20 @@
 #include "pico/stdlib.h"
 #include <stdio.h>
 
+// cmake -DFPS_REPORT=1 prints the frame rate over USB serial once a second.
+#ifndef FPS_REPORT
+#define FPS_REPORT 0
+#endif
+
 #define STRIPS (GAME_H / GAME_STRIP_ROWS)
 #define STRIP_PIXELS (GAME_W * GAME_STRIP_ROWS)
 
 static uint16_t strip_rgb[STRIP_PIXELS];                 // the strip being drawn
 static uint8_t packed[2][STRIP_PIXELS * ILI9488_BYTES_PER_PIXEL]; // two buffers for DMA
 static uint32_t strip_sum[STRIPS];                       // checksum of each strip last sent
+#if FPS_REPORT
+static uint32_t stat_frames, stat_strips, stat_px;
+#endif
 
 static ili9488_config_t display_config(void) {
     return (ili9488_config_t){
@@ -36,31 +44,55 @@ static ili9488_config_t display_config(void) {
     };
 }
 
-// FNV-1a over a strip's pixels: a cheap change detector, so unchanged strips aren't sent.
-static uint32_t checksum(const uint16_t *p, int n) {
-    const uint8_t *b = (const uint8_t *)p;
-    uint32_t h = 2166136261u;
-    for (int i = 0; i < n * 2; i++) h = (h ^ b[i]) * 16777619u;
-    return h;
+// A game can define game_strip_wanted() to skip strips that cannot have changed this frame, and
+// game_strip_span() to say which columns of a strip can change, so the time goes to what moved. The defaults
+// ask for every strip, whole.
+__attribute__((weak)) bool game_strip_wanted(int strip) {
+    (void)strip;
+    return true;
+}
+__attribute__((weak)) void game_strip_span(int strip, int *x0, int *x1) {
+    (void)strip;
+    *x0 = 0;
+    *x1 = GAME_W - 1;
 }
 
-// Draws the whole frame strip by strip. A strip is sent only if its checksum changed
-// since the last frame, or if it's the first frame.
+// Draws the whole frame strip by strip. A strip is sent only if its checksum changed since the last frame, or
+// if it's the first frame, and only the columns the game says can change.
 static void draw_frame(bool first) {
     int cur = 0;
     for (int s = 0; s < STRIPS; s++) {
+        int x0 = 0, x1 = GAME_W - 1;
+        if (!first) {
+            if (!game_strip_wanted(s)) continue;
+            game_strip_span(s, &x0, &x1);
+            x0 &= ~1; // whole pairs of pixels
+            if (x0 < 0) x0 = 0;
+            if (x1 > GAME_W - 1) x1 = GAME_W - 1;
+        }
         int y0 = s * GAME_STRIP_ROWS;
         game_draw(strip_rgb, y0, GAME_STRIP_ROWS);
 
-        uint32_t sum = checksum(strip_rgb, STRIP_PIXELS);
+        int w = x1 - x0 + 1;
+        uint32_t sum = 2166136261u;
+        for (int r = 0; r < GAME_STRIP_ROWS; r++) { // FNV-1a over the columns that count
+            const uint8_t *b = (const uint8_t *)&strip_rgb[r * GAME_W + x0];
+            for (int i = 0; i < w * 2; i++) sum = (sum ^ b[i]) * 16777619u;
+        }
+        sum ^= (uint32_t)(x0 * 31 + w); // a change of span counts as a change
         if (!first && sum == strip_sum[s]) continue;
         strip_sum[s] = sum;
 
         // Pack into the buffer the previous DMA transfer is not reading.
-        for (int i = 0; i < STRIP_PIXELS; i++)
-            ili9488_pack(strip_rgb[i], &packed[cur][i * ILI9488_BYTES_PER_PIXEL]);
-        ili9488_blit_dma(0, y0, GAME_W, GAME_STRIP_ROWS, packed[cur]);
+        uint8_t *out = packed[cur];
+        for (int r = 0; r < GAME_STRIP_ROWS; r++)
+            for (int x = x0; x <= x1; x++, out += ILI9488_BYTES_PER_PIXEL) ili9488_pack(strip_rgb[r * GAME_W + x], out);
+        ili9488_blit_dma(x0, y0, w, GAME_STRIP_ROWS, packed[cur]);
         cur ^= 1;
+#if FPS_REPORT
+        stat_strips++;
+        stat_px += (uint32_t)w * GAME_STRIP_ROWS;
+#endif
     }
 }
 
@@ -124,6 +156,16 @@ int main(void) {
             next_tick += tick_us;
             if (now >= next_tick) next_tick = now + tick_us;
             draw_frame(false);
+#if FPS_REPORT
+            stat_frames++;
+            static uint64_t t0;
+            if (now - t0 >= 1000000) {
+                printf("fps %lu strips/frame %lu kpx/frame %lu period_us %lu\n", (unsigned long)stat_frames,
+                       (unsigned long)(stat_strips / (stat_frames ? stat_frames : 1)), (unsigned long)(stat_px / 1000 / (stat_frames ? stat_frames : 1)),
+                       (unsigned long)((now - t0) / (stat_frames ? stat_frames : 1)));
+                t0 = now; stat_frames = stat_strips = stat_px = 0;
+            }
+#endif
         }
     }
 }
