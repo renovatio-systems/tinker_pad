@@ -8,7 +8,7 @@ Tinker Pad is an RP2040 or RP2350 USB stick with a 3.5" ILI9488 display (480 × 
 
 ## The game
 
-Swing the hammer at the car as it slides left and right while gorillas are thrown at the jaguar, and raise the shield to bounce them back at the car. Three gorilla hits restart the level, and the WRECK$ you earn comes from hits, bounced gorillas, a time bonus and the sale of the wreck.
+Swing the hammer at the car as it slides left and right while gorillas are thrown at the jaguar, and raise the shield to bounce them back at the car. The jaguar has three hearts (the bear has four), each gorilla hit takes one, and when they are gone it is game over and the game starts again from the title, and the WRECK$ you earn comes from hits, bounced gorillas, a time bonus and the sale of the wreck.
 
 ## Levels
 

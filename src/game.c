@@ -570,8 +570,8 @@ static void step(uint8_t held, uint8_t pressed) {
         shop_step(pressed);
         return;
 
-    case S_LOST:
-        if (state_t >= END_WAIT && (pressed & JOY_SET)) start_level();
+    case S_LOST: // out of hearts: the game starts over from the title
+        if (state_t >= END_WAIT && (pressed & JOY_SET)) game_init();
         return;
     }
 }
@@ -782,8 +782,15 @@ static void draw_hud(void) {
     text(8, 7, buf, COL_TEXT, 2);
     snprintf(buf, sizeof buf, "LEVEL %d", level);
     text_centred(7, buf, COL_GOLD, 2);
-    snprintf(buf, sizeof buf, "HITS %d/%d", hits, jag_hits);
-    text(GAME_W - text_width(buf, 2) - 8, 7, buf, hits >= jag_hits - 1 ? COL_RED : COL_TEXT, 2);
+    // One heart for each hit the jaguar can still take: red when kept, dark when lost.
+    static const uint16_t heart[8] = {0x0C6, 0x1EF, 0x1FF, 0x1FF, 0x0FE, 0x07C, 0x038, 0x010};
+    for (int n = 0; n < jag_hits; n++) {
+        int hx = GAME_W - 8 - (jag_hits - n) * 22 + 4;
+        uint16_t c = n < jag_hits - hits ? COL_RED : RGB565(60, 24, 30);
+        for (int r = 0; r < 8; r++)
+            for (int col = 0; col < 9; col++)
+                if (heart[r] >> (8 - col) & 1) fill(hx + col * 2, 3 + r * 2, 2, 2, c);
+    }
 }
 
 static void draw_play(void) {
@@ -936,9 +943,9 @@ void game_draw(uint16_t *buf, int y0, int rows) {
 
     if (state == S_LOST) {
         draw_background();
-        text_centred(90, "TOO MANY HITS", COL_RED, 3);
-        text_centred(130, "LEVEL RESTARTS", COL_TEXT, 2);
-        if ((ticks / BLINK_TICKS) % 2 == 0) text_centred(200, "SET: RETRY", COL_TEXT, 2);
+        text_centred(90, "GAME OVER", COL_RED, 4);
+        text_centred(140, "OUT OF HEARTS", COL_TEXT, 2);
+        if ((ticks / BLINK_TICKS) % 2 == 0) text_centred(200, "SET: START OVER", COL_TEXT, 2);
         return;
     }
 
