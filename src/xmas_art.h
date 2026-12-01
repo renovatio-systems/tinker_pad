@@ -27,7 +27,5 @@ extern const xa_picture_t xa_back; // 320 x 200
 extern const xa_picture_t xa_deer1; // 16 x 13
 extern const xa_picture_t xa_deer2; // 16 x 14
 extern const xa_picture_t xa_reins; // 200 x 12
-extern const xa_picture_t xa_xmasf; // 320 x 40
-extern const xa_picture_t xa_xmash; // 320 x 40
 
 #endif

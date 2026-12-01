@@ -1,4 +1,16 @@
-add_executable(tinker_pad main.c game.c xmas_art.c input.c led.c)
+add_executable(tinker_pad main.c game.c title.c gfx.c dirty.c xmas_art.c input.c led.c)
+
+# cmake -DGAME_AUTOPLAY=1 makes the game play itself, for timing it.
+option(GAME_AUTOPLAY "play the game automatically" OFF)
+if(GAME_AUTOPLAY)
+    target_compile_definitions(tinker_pad PRIVATE GAME_AUTOPLAY=1)
+endif()
+
+# cmake -DFPS_REPORT=1 prints the frame rate, and where the time goes, over USB serial once a second.
+option(FPS_REPORT "print fps over USB serial" OFF)
+if(FPS_REPORT)
+    target_compile_definitions(tinker_pad PRIVATE FPS_REPORT=1)
+endif()
 
 pico_generate_pio_header(tinker_pad ${CMAKE_CURRENT_LIST_DIR}/ws2812.pio)
 
