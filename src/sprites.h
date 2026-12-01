@@ -25,7 +25,7 @@ void sp_cane(int px, int py, int angle_deg, int big);      // swung from the gri
 void sp_elf(int x, int y, int kind, int frame, int hp, int spin); // frame: step count; hp 2 shows the box helmet, 1 the dented one; spin 0.. is the knocked-out tumble, -1 none
 void sp_cookie(int x, int y);
 void sp_cocoa(int x, int y, int steam);
-void sp_heart(int x, int y, int scale, int full);          // `scale` is not used any more: the heart is one size
+void sp_heart(int x, int y, int scale, int full);          // the solid heart, 27 x 24 (`scale` is not used)
 void sp_mote(int cx, int cy, int kind, int age);           // a puff of snow (kind 0) or a peppermint sparkle (1) growing as it ages, centred on (cx, cy)
 void sp_star(int x, int y);
 

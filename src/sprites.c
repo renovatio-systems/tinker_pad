@@ -44,23 +44,40 @@ void sp_elf(int x, int y, int kind, int frame, int hp, int spin) {
 // ---- Pickups, hearts, puffs, stars ------------------------------------------------------------------------
 void sp_cookie(int x, int y) { blit(&sa_cookie, x, y); }
 void sp_cocoa(int x, int y, int steam) { blit(steam ? &sa_cocoa_b : &sa_cocoa_a, x, y); }
+// The hearts are the plain solid ones drawn in code, 9 x 8 art pixels of 3 x 3 screen pixels (27 x 24).
+static const char *const HEART[8] = {
+    ".rr...rr.",
+    "rrrr.rrrr",
+    "rrrrrrrrr",
+    "rrrrrrrrr",
+    ".rrrrrrr.",
+    "..rrrrr..",
+    "...rrr...",
+    "....r....",
+};
+static const char *const HEART_EMPTY[8] = {
+    ".EE...EE.",
+    "E..E.E..E",
+    "E.......E",
+    "E.......E",
+    ".E.....E.",
+    "..E...E..",
+    "...E.E...",
+    "....E....",
+};
 void sp_heart(int x, int y, int scale, int full) {
     (void)scale;
-    blit(full ? &sa_heart_full : &sa_heart_empty, x, y);
+    const char *const *rows = full ? HEART : HEART_EMPTY;
+    uint16_t col = full ? RGB565(214, 40, 48) : RGB565(88, 92, 108);
+    for (int r = 0; r < 8; r++)
+        for (int c = 0; c < 9; c++)
+            if (rows[r][c] != '.') gfx_fill(x + c * 3, y + r * 3, 3, 3, col);
 }
+
+// A star is a small white plus.
 void sp_star(int x, int y) {
-    int y0 = gfx_y0(), y1 = y0 + gfx_rows();
-    if (y + sa_star.h <= y0 || y >= y1) return;
-    for (int r = 0; r < sa_star.h; r++) { // stars are drawn at their own size, they are small
-        int yy = y + r;
-        if (yy < y0 || yy >= y1) continue;
-        uint16_t *out = gfx_row(yy);
-        for (int c = 0; c < sa_star.w; c++) {
-            uint8_t v = sa_star.px[r * sa_star.w + c];
-            int xx = x + c;
-            if (v && xx >= 0 && xx < GAME_W) out[xx] = sa_pal[v];
-        }
-    }
+    gfx_fill(x - 1, y, 3, 1, COL_WHITE);
+    gfx_fill(x, y - 1, 1, 3, COL_WHITE);
 }
 void sp_mote(int cx, int cy, int kind, int age) {
     static const sprite_t *const puff[3] = {&sa_puff_1, &sa_puff_2, &sa_puff_3};
