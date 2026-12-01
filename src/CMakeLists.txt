@@ -7,6 +7,12 @@ target_compile_definitions(tinker_pad PRIVATE FIRE_WIDTH=120 FIRE_HEIGHT=80)
 # to about two thirds: cooling of 0 / 1 / 2 levels per row about 50% / 39% / 11% of the time.
 target_compile_definitions(tinker_pad PRIVATE FIRE_DECAY_T0=128 FIRE_DECAY_T1=228)
 
+# cmake -DFPS_REPORT=1 prints the frame rate over USB serial once a second.
+option(FPS_REPORT "print fps over USB serial" OFF)
+if(FPS_REPORT)
+    target_compile_definitions(tinker_pad PRIVATE FPS_REPORT=1)
+endif()
+
 pico_generate_pio_header(tinker_pad ${CMAKE_CURRENT_LIST_DIR}/ws2812.pio)
 
 target_include_directories(tinker_pad PRIVATE ${CMAKE_CURRENT_LIST_DIR})

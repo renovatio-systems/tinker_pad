@@ -15,12 +15,29 @@
 #include "pico/stdlib.h"
 #include <stdio.h>
 
+// cmake -DFPS_REPORT=1 prints the frame rate over USB serial once a second.
+#ifndef FPS_REPORT
+#define FPS_REPORT 0
+#endif
+
 #define STRIPS (GAME_H / GAME_STRIP_ROWS)
 #define STRIP_PIXELS (GAME_W * GAME_STRIP_ROWS)
 
 static uint16_t strip_rgb[STRIP_PIXELS];                 // the strip being drawn
 static uint8_t packed[2][STRIP_PIXELS * ILI9488_BYTES_PER_PIXEL]; // two buffers for DMA
 static uint32_t strip_sum[STRIPS];                       // checksum of each strip last sent
+
+#if FPS_REPORT
+static uint32_t stat_frames, stat_strips;
+static uint actual_baud;
+#endif
+
+// A game can define game_strip_wanted() to skip strips that have barely changed this frame, so the
+// time goes to the strips that matter. The default asks for every strip.
+__attribute__((weak)) bool game_strip_wanted(int strip) {
+    (void)strip;
+    return true;
+}
 
 static ili9488_config_t display_config(void) {
     return (ili9488_config_t){
@@ -49,6 +66,7 @@ static uint32_t checksum(const uint16_t *p, int n) {
 static void draw_frame(bool first) {
     int cur = 0;
     for (int s = 0; s < STRIPS; s++) {
+        if (!first && !game_strip_wanted(s)) continue;
         int y0 = s * GAME_STRIP_ROWS;
         game_draw(strip_rgb, y0, GAME_STRIP_ROWS);
 
@@ -61,6 +79,9 @@ static void draw_frame(bool first) {
             ili9488_pack(strip_rgb[i], &packed[cur][i * ILI9488_BYTES_PER_PIXEL]);
         ili9488_blit_dma(0, y0, GAME_W, GAME_STRIP_ROWS, packed[cur]);
         cur ^= 1;
+#if FPS_REPORT
+        stat_strips++;
+#endif
     }
 }
 
@@ -89,7 +110,11 @@ int main(void) {
     stdio_init_all(); // USB serial: needed for the 1200-baud reset into the bootloader
     input_init();
     ili9488_config_t cfg = display_config();
+#if FPS_REPORT
+    actual_baud = ili9488_init(&cfg);
+#else
     ili9488_init(&cfg);
+#endif
 
     // Debounce needs the level to hold for a few ms, so sample MID twice.
     input_poll(0);
@@ -124,6 +149,17 @@ int main(void) {
             next_tick += tick_us;
             if (now >= next_tick) next_tick = now + tick_us;
             draw_frame(false);
+#if FPS_REPORT
+            stat_frames++;
+            static uint64_t t0;
+            if (now - t0 >= 1000000) {
+                printf("fps %lu strips/frame %lu.%lu period_us %lu cmd_spi %u\n", (unsigned long)stat_frames,
+                       (unsigned long)(stat_strips / (stat_frames ? stat_frames : 1)),
+                       (unsigned long)((stat_strips * 10 / (stat_frames ? stat_frames : 1)) % 10),
+                       (unsigned long)((now - t0) / (stat_frames ? stat_frames : 1)), (unsigned)actual_baud);
+                t0 = now; stat_frames = stat_strips = 0;
+            }
+#endif
         }
     }
 }
