@@ -18,6 +18,8 @@ void gfx_fill(int x, int y, int w, int h, uint16_t c);
 void gfx_shade(int x, int y, int w, int h);                 // darken a box to a quarter brightness
 void gfx_tint_red(int x, int y, int w, int h, int amount);  // wash a box with red: amount 0..8
 void gfx_text(int x, int y, const char *s, uint16_t c, int scale);
+// A 1-bit picture (rows padded to whole bytes, leftmost pixel in the top bit): set bits are drawn in colour c.
+void gfx_bitmap(int x, int y, const uint8_t *bits, int w, int h, uint16_t c);
 int gfx_text_width(const char *s, int scale);
 void gfx_text_centred(int y, const char *s, uint16_t c, int scale);
 void gfx_text_right(int right, int y, const char *s, uint16_t c, int scale);

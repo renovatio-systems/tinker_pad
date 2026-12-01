@@ -27,6 +27,20 @@ void gfx_fill(int x, int y, int w, int h, uint16_t c) {
     }
 }
 
+void gfx_bitmap(int x, int y, const uint8_t *bits, int w, int h, uint16_t c) {
+    int stride = (w + 7) / 8;
+    for (int r = 0; r < h; r++) {
+        int yy = y + r;
+        if (yy < strip_y0 || yy >= strip_y0 + strip_rows) continue;
+        uint16_t *out = strip + (yy - strip_y0) * GAME_W;
+        const uint8_t *row = bits + r * stride;
+        for (int cx = 0; cx < w; cx++) {
+            int xx = x + cx;
+            if (xx >= 0 && xx < GAME_W && (row[cx >> 3] & (0x80 >> (cx & 7)))) out[xx] = c;
+        }
+    }
+}
+
 void gfx_shade(int x, int y, int w, int h) {
     int x0 = x < 0 ? 0 : x, x1 = x + w > GAME_W ? GAME_W : x + w;
     int y0 = y < strip_y0 ? strip_y0 : y;
