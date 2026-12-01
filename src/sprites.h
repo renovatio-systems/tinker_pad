@@ -1,6 +1,6 @@
 // Drawing the game's pictures (sprite_art.c) into the strip being drawn. The pictures are drawn at 3/2 of their size, nearest neighbour (no
 // smoothing): every second source pixel is one screen pixel wide, the others two, so a 24 x 32 elf is 36 x 48 on the screen. Santa, the
-// elves and the pickups are always drawn this way (the hills are drawn at their own size); only the candy cane is turned.
+// elves and the pickups are always drawn this way (the hills are drawn at their own size).
 #ifndef SPRITES_H
 #define SPRITES_H
 
@@ -21,7 +21,6 @@ enum { ELF_WALKER, ELF_RUNNER, ELF_HELMET };
 
 // (x, y) is the top-left corner on the screen.
 void sp_santa(int x, int y, int wheel);                    // Santa and his bike; `wheel` (any number) picks the spinning wheel picture
-void sp_cane(int px, int py, int angle_deg, int big);      // swung from the grip (px, py); angle 0 straight ahead, positive up; big = cocoa
 void sp_elf(int x, int y, int kind, int frame, int hp, int spin); // frame: step count; hp 2 shows the box helmet, 1 the dented one; spin 0.. is the knocked-out tumble, -1 none
 void sp_cookie(int x, int y);
 void sp_cocoa(int x, int y, int steam);

@@ -57,7 +57,12 @@ px_col px_mix(px_col a, px_col b, float t) {
 // ---- the canvas ----------------------------------------------------------------------------
 static uint16_t cv[PX_CANVAS_MAX];        // colour, RGB565
 static uint8_t al[PX_CANVAS_MAX];         // opacity of that colour, 0 = nothing drawn here
-static uint8_t lt[PX_CANVAS_MAX * 3];     // light, 8 bits a channel
+// The light is kept at a third of the canvas's detail, in cells of 3 x 3 pixels: it is smooth, and this takes a quarter of the memory. A cell holds the
+// sum, over its 9 pixels, of a ninth of each pixel's light, so it is their average; it can pass 255 where lights overlap (see pp_lightcells).
+#define LC 3
+#define LIGHT_CELLS_MAX 1900 // 38 x 50: the biggest effect (the brazier, 112 x 148)
+static uint16_t lt[LIGHT_CELLS_MAX * 3];
+static int LW, LH;
 static int W, H, TX, TY;
 #ifdef PX_TRACE
 #include <stdio.h>
@@ -91,14 +96,16 @@ void pp_begin(int w, int h, int ox, int oy) {
     W = w; H = h; TX = ox; TY = oy;
     light_k = 1;
     memset(al, 0, (size_t)w * h);
-    memset(lt, 0, (size_t)w * h * 3);
+    LW = (w + LC - 1) / LC;
+    LH = (h + LC - 1) / LC;
+    memset(lt, 0, (size_t)LW * LH * 3 * sizeof(uint16_t));
     for (int y = 0; y < h && y < MAX_ROWS; y++) { xmn[y] = (int16_t)w; xmx[y] = -1; }
 }
 const int16_t *pp_row_min(void) { return xmn; }
 const int16_t *pp_row_max(void) { return xmx; }
 const uint16_t *pp_canvas(void) { return cv; }
 const uint8_t *pp_alpha(void) { return al; }
-const uint8_t *pp_lightplane(void) { return lt; }
+const uint16_t *pp_lightcells(int *cells_w, int *cells_h) { *cells_w = LW; *cells_h = LH; return lt; }
 int pp_w(void) { return W; }
 int pp_h(void) { return H; }
 
@@ -117,11 +124,11 @@ void pp_add(int sx, int sy, px_col c, float k) {
     k *= light_k;
     if (k <= 0.004f) return;
     if (sx < 0 || sy < 0 || sx >= W || sy >= H) return;
-    uint8_t *l = lt + (sy * W + sx) * 3;
-    int r = l[0] + (int)(px_cr(c) * k), g = l[1] + (int)(px_cg(c) * k), b = l[2] + (int)(px_cb(c) * k);
-    l[0] = (uint8_t)(r > 255 ? 255 : r);
-    l[1] = (uint8_t)(g > 255 ? 255 : g);
-    l[2] = (uint8_t)(b > 255 ? 255 : b);
+    uint16_t *l = lt + ((sy / LC) * LW + sx / LC) * 3;
+    k *= 1.0f / (LC * LC);
+    l[0] = (uint16_t)(l[0] + (int)(px_cr(c) * k));
+    l[1] = (uint16_t)(l[1] + (int)(px_cg(c) * k));
+    l[2] = (uint16_t)(l[2] + (int)(px_cb(c) * k));
     touch(sx, sy);
 }
 
@@ -265,14 +272,14 @@ void pp_glow(float x, float y, float r, px_col c, float k) {
         if (x0 > x1) continue;
         touch(x0, sy);
         touch(x1, sy);
-        uint8_t *row = lt + (sy * W + x0) * 3;
+        uint16_t *crow = lt + (sy / LC) * LW * 3;
         float dx = x0 + 0.5f - cx;
-        for (int sx = x0; sx <= x1; sx++, row += 3, dx += 1.0f) {
+        for (int sx = x0; sx <= x1; sx++, dx += 1.0f) {
             uint32_t w = fall_tab[(int)((dx * dx + dy2) * inv2)];
-            int rr = row[0] + (int)((KR * w) >> 18), gg = row[1] + (int)((KG * w) >> 18), bb = row[2] + (int)((KB * w) >> 18);
-            row[0] = (uint8_t)(rr > 255 ? 255 : rr);
-            row[1] = (uint8_t)(gg > 255 ? 255 : gg);
-            row[2] = (uint8_t)(bb > 255 ? 255 : bb);
+            uint16_t *row = crow + (sx / LC) * 3;
+            row[0] = (uint16_t)(row[0] + (int)(((KR * w) >> 18) * 7282u >> 16)); // a ninth of the pixel's light
+            row[1] = (uint16_t)(row[1] + (int)(((KG * w) >> 18) * 7282u >> 16));
+            row[2] = (uint16_t)(row[2] + (int)(((KB * w) >> 18) * 7282u >> 16));
         }
     }
 }

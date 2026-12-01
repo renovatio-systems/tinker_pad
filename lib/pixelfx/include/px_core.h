@@ -72,7 +72,7 @@ px_col px_mix(px_col a, px_col b, float t);
 void pp_begin(int w, int h, int ox, int oy);      // clears the canvas, puts the origin at (ox, oy)
 const uint16_t *pp_canvas(void);                  // w * h RGB565 colours
 const uint8_t *pp_alpha(void);                    // w * h opacities, 0 = nothing
-const uint8_t *pp_lightplane(void);               // w * h * 3 light, r g b
+const uint16_t *pp_lightcells(int *cells_w, int *cells_h); // the light, r g b, a cell for every 3 x 3 canvas pixels (can pass 255: clamp it)
 const int16_t *pp_row_min(void);                  // per row: the first column drawn on this frame (> max: none)
 const int16_t *pp_row_max(void);                  // per row: the last column drawn on
 int pp_w(void);

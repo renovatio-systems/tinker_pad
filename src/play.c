@@ -25,10 +25,12 @@
 #define SPEED_MAX        9.0f
 #define SPEED_STEP       0.12f  // how fast LEFT / RIGHT change it, a frame
 
-#define SWING_FRAMES     9      // 0.3 s from the start of one swing to the next
-#define CANE_REACH       78     // pixels in front of the bike
-#define CANE_REACH_BIG   128
-#define COCOA_FRAMES     150    // the bigger swing lasts 5 s
+#define SWING_FRAMES     9      // 0.3 s from the start of one fireball to the next
+#define FB_REACH       78     // pixels in front of the bike
+#define FB_REACH_BIG   128
+#define COCOA_FRAMES     150    // the bigger fireballs last 5 s
+#define FB_SCALE         2.2f   // how big the fireball is drawn, as a multiple of its picture
+#define FB_SCALE_BIG     3.0f
 #define SHAKE_FRAMES     5      // the screen shake and the red flash when a heart is lost (the whole world is redrawn for these, so keep
 #define FLASH_FRAMES     6      // them short or the frame rate dips)
 
@@ -54,8 +56,8 @@
 #define LANE_FEET(l) (ROAD_TOP + LANE_H * (l) + LANE_H - 6) // the row feet and wheels sit on, in lane l
 #define ROAD_BOTTOM (ROAD_TOP + LANE_H * LANES)
 #define SANTA_X 36
-#define CANE_GRIP_X 54 // where the cane is held, from the top-left of the bike picture
-#define CANE_GRIP_Y 15
+#define FB_START_X 62 // where the fireball leaves the bike, from its left edge...
+#define FB_UP 26      // ...and how far above the lane's feet its head flies
 #define SANTA_FRONT (SANTA_X + SANTA_W * ART) // where the front wheel ends
 #define HUD_H 34
 #define DASH 28 // a lane mark is this long, and this far apart
@@ -197,7 +199,7 @@ static void kill_elf(elf_t *e) {
 }
 
 static void swing_hits(void) {
-    int reach = big_t > 0 ? CANE_REACH_BIG : CANE_REACH;
+    int reach = big_t > 0 ? FB_REACH_BIG : FB_REACH;
     for (int i = 0; i < MAX_ELVES; i++) {
         elf_t *e = &elves[i];
         if (!e->alive || e->dying || e->hit_swing == (uint8_t)swing_id) continue;
@@ -234,7 +236,7 @@ int play_update(uint8_t held, uint8_t pressed) {
     road_off += speed;
     if (road_off >= 2 * DASH) road_off -= 2 * DASH;
 
-    // the candy cane
+    // the fireball
     if (cooldown > 0) cooldown--;
     if (swing_t >= 0) {
         if (swing_t >= 2 && swing_t <= 6) swing_hits();
@@ -245,6 +247,7 @@ int play_update(uint8_t held, uint8_t pressed) {
         swing_id = (swing_id % 250) + 1;
         cooldown = SWING_FRAMES;
     }
+    fireball_want(swing_t >= 0);
     if (big_t > 0) big_t--;
     if (combo_t < 1000) combo_t++;
     if (combo_t >= COMBO_FRAMES) combo = 1;
@@ -330,20 +333,33 @@ int play_update(uint8_t held, uint8_t pressed) {
 // ---- Telling the screen what changed ---------------------------------------------------------------------
 // Called once a tick after play_update(). Everything that moves marks where it is now; the marks from the last tick are kept by the dirty
 // tiles, so where it was is redrawn too.
+// Where the head of the fireball in lane l is now (it flies from the bike to the end of its reach while the swing counts up), and how big it
+// is: one fireball in Santa's lane, and with the cocoa one in each lane. Returns 0 when there is none.
+static int fireball_at(int l, int *hx, int *hy, float *scale) {
+    if (swing_t < 0) return 0;
+    if (!(l == lane || (big_t > 0 && abs(l - lane) == 1))) return 0;
+    float p = (float)swing_t / (SWING_FRAMES - 1);
+    p = 1 - (1 - p) * (1 - p); // quick off the bike, slowing down
+    int reach = big_t > 0 ? FB_REACH_BIG : FB_REACH;
+    *hx = (int)(SANTA_X + FB_START_X + (SANTA_FRONT - SANTA_X - FB_START_X + reach) * p);
+    *hy = LANE_FEET(l) - FB_UP;
+    *scale = big_t > 0 ? FB_SCALE_BIG : FB_SCALE;
+    return 1;
+}
+
 static int last_hearts = -1, last_score = -1, last_combo = -1, last_big = -1;
 
 static void mark_changes(void) {
     // the lane marks scroll: only their rows change
     dirty_mark(0, ROAD_TOP + LANE_H - 3, GAME_W - 1, ROAD_TOP + LANE_H + 3);
     dirty_mark(0, ROAD_TOP + 2 * LANE_H - 3, GAME_W - 1, ROAD_TOP + 2 * LANE_H + 3);
-    // Santa and the cane
+    // Santa and the fireballs
     int sy = (int)santa_y - SANTA_H * ART;
     dirty_mark(SANTA_X - 4, sy - 6, SANTA_FRONT + 6, (int)santa_y + 4);
-    if (swing_t >= 0) {
-        // the cane is swung from the grip, CANE_GRIP_X / _Y from the bike's top-left corner, and reaches about 70 (big: 110) px; it ends up
-        // below the road line at the bottom of the swing
-        int len = big_t > 0 ? 140 : 95, down = big_t > 0 ? 110 : 75;
-        dirty_mark(SANTA_X + CANE_GRIP_X - 30, sy + CANE_GRIP_Y - len, SANTA_X + CANE_GRIP_X + len, sy + CANE_GRIP_Y + down);
+    for (int l = 0; l < LANES; l++) {
+        int hx, hy;
+        float fs;
+        if (fireball_at(l, &hx, &hy, &fs)) fireball_mark(hx, hy, fs);
     }
     for (int i = 0; i < MAX_ELVES; i++) {
         const elf_t *e = &elves[i];
@@ -455,13 +471,12 @@ void play_draw(uint16_t *buf, int y0, int rows) {
     int santa_lane = lane;
     for (int l = 0; l < LANES; l++) {
         draw_lane(l, sx, sy);
+        int hx, hy;
+        float fs;
+        if (fireball_at(l, &hx, &hy, &fs)) fireball_draw(hx + sx, hy + sy, fs); // in front of the elves, behind Santa
         if (l == santa_lane) {
             int top = (int)santa_y - SANTA_H * ART + sy;
             sp_santa(SANTA_X + sx, top, wheel);
-            if (swing_t >= 0) { // the cane sweeps from high to low across the front of the bike
-                static const int8_t ang[SWING_FRAMES] = {80, 62, 44, 26, 8, -8, -24, -40, -52};
-                sp_cane(SANTA_X + sx + CANE_GRIP_X, top + CANE_GRIP_Y, ang[swing_t], big_t > 0);
-            }
         }
     }
 
@@ -486,5 +501,5 @@ void play_draw(uint16_t *buf, int y0, int rows) {
         snprintf(buf2, sizeof buf2, "x%d", combo);
         gfx_text_right(GAME_W - 10 - gfx_text_width("0000000", &gothic_medium) - 10, 6, buf2, COL_GOLD, &gothic_small);
     }
-    if (big_t > 0) gfx_text(140, 6, "Big cane", RGB565(120, 210, 255), &gothic_small);
+    if (big_t > 0) gfx_text(140, 6, "Big fire", RGB565(120, 210, 255), &gothic_small);
 }
