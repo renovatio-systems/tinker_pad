@@ -1,6 +1,6 @@
 # Reckalambo
 
-An arcade game where a jaguar smashes up a sports car with a hammer, sells the wreck, and does a little dance. Everything is paid in WRECK$, which you earn by wrecking, and you spend it in the shop on cars, hammers, jewels, a bear and backdrops.
+An arcade game where a jaguar smashes up a sports car with a hammer, sells the wreck, and does a little dance. Everything is paid in WRECK$, which you earn by wrecking, and you spend it in the shop on cars, hammers, a bear and backdrops.
 
 ## Hardware
 
@@ -12,7 +12,7 @@ Swing the hammer at the car as it slides left and right while gorillas are throw
 
 ## Levels
 
-Level 1 is finished: wreck the car, sell it, then visit the shop. Level 2 is planned and will use the cars, hammers and backdrops you bought.
+Level 1 is wrecking the Urus on the race track, and after it you visit the shop. Each trip through the shop starts the next level, which gets harder with more and faster gorillas, and plays on the backdrop, car, hero and hammer you picked.
 
 ## Characters
 
@@ -27,6 +27,7 @@ The jaguar is the hero and carries the hammer. The enemies are the gorillas, and
 | MID | Swing the hammer |
 | SET | Shield (recharges for 3 seconds) |
 | SET (end screen) | Go to the shop, or retry |
-| UP / DOWN (shop) | Move the cursor |
-| SET (shop) | Buy or select |
+| UP / DOWN (shop) | Pick a tab: CAR, HAMMER, HERO, WORLD or GO! |
+| LEFT / RIGHT (shop) | Look through the items in the tab |
+| SET (shop) | Buy and wear the item on show, or start the next level on the GO! tab |
 | RST | Back to the title |

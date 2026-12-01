@@ -105,7 +105,10 @@ static int car_x, car_dir;   // the car moves left and right
 static int man_x, man_y;     // feet
 static int facing = 1;       // +1 faces right, -1 faces left (towards the car)
 static int swing_t;          // 0 when not swinging, else 1..SWING_TICKS
-static int car_hp;
+static int level = 1;      // 1 is the first car; each trip through the shop starts the next level
+static int car_hp, car_hp_max;
+static int gor_every, jag_hits;
+static float gor_speed;
 static int wreck;            // WRECK$: the one currency, from hits, knocks and the sale
 static int hits, sold_for;
 static int bounces;         // gorillas bounced back at the car
@@ -224,6 +227,24 @@ static int hit_score(int q) {
     return s;
 }
 
+// ---- What the shop sells ---
+// A better car takes more hits to wreck and sells for more.
+static const char *const car_name[4] = {"URUS", "PICKUP", "PORSCHE", "FERRARI"};
+static const int car_price[4] = {0, 300, 800, 1500};
+static const int car_hp_pct[4] = {100, 100, 120, 140};
+static const int car_sale_pct[4] = {100, 140, 190, 280};
+static const char *const ham_name[2] = {"CLASSIC", "SHINY BLACK"}; // the shiny one hits 25% harder
+static const int ham_price[2] = {0, 400};
+static const char *const hero_name[2] = {"JAGUAR", "BEAR"};        // the bear survives one more hit
+static const int hero_price[2] = {0, 500};
+static const char *const world_name[3] = {"RACE TRACK", "TOWN", "VILLAGE"};
+
+static int car_sel, ham_sel, hero_sel, bg_sel; // what is worn
+static uint8_t car_owned[4] = {1, 0, 0, 0};
+static uint8_t ham_owned[2] = {1, 0};
+static uint8_t hero_owned[2] = {1, 0};
+
+
 // ---- Level ------------------------------------------------------------------------------
 
 static void start_level(void) {
@@ -237,7 +258,13 @@ static void start_level(void) {
     man_y = MAN_START_Y;
     facing = 1;
     swing_t = 0;
-    car_hp = CAR_HP_MAX;
+    car_hp_max = CAR_HP_MAX * car_hp_pct[car_sel] / 100;
+    car_hp = car_hp_max;
+    jag_hits = JAG_HITS + (hero_sel ? 1 : 0);
+    gor_every = GORILLA_EVERY - 8 * (level - 1); // later levels throw more, and faster
+    if (gor_every < 30) gor_every = 30;
+    gor_speed = GORILLA_SPEED * (100 + 10 * (level - 1)) / 100;
+    if (gor_speed > 5.5f) gor_speed = 5.5f;
     wreck = 0;
     hits = 0;
     sold_for = 0;
@@ -265,7 +292,7 @@ static void complete_level(void) {
     int short_by = TIME_PAR_S - wreck_secs;
     sale_time = short_by > 0 ? short_by * TIME_PER_S : 0;
     sale_bounce = bounces * BOUNCE_BONUS;
-    sold_for = SALE_BONUS + sale_time + sale_bounce;
+    sold_for = SALE_BONUS * car_sale_pct[car_sel] / 100 + sale_time + sale_bounce;
     wreck += sold_for;
     state = S_DONE;
     state_t = 0;
@@ -290,8 +317,8 @@ static void fire_gorilla(void) {
         if (len < 1) len = 1;
         gor[i].x = sx;
         gor[i].y = sy;
-        gor[i].vx = dx / len * GORILLA_SPEED;
-        gor[i].vy = dy / len * GORILLA_SPEED;
+        gor[i].vx = dx / len * gor_speed;
+        gor[i].vy = dy / len * gor_speed;
         gor[i].life = GORILLA_LIFE;
         gor[i].state = G_FLYING;
         gor[i].damage = 0;
@@ -307,6 +334,7 @@ static void impact_car(void) {
                  hy >= CAR_Y - HIT_PAD && hy <= CAR_Y + CAR_H + HIT_PAD;
     if (!inside || car_hp <= 0) return; // a miss is still an attack, but scores nothing
     int s = hit_score(accuracy(hx, hy, car_cx(), car_cy(), CAR_W, CAR_H));
+    if (ham_sel) s = s * 125 / 100; // the shiny hammer hits harder
     wreck += s;
     show_popup(s);
     damage_car(s);
@@ -349,81 +377,79 @@ static void walk(int dx, int dy) {
 }
 
 // ---- Shop ------------------------------------------------------------------------------
-// After Level 1 the shop sells what the jaguar drives, wields and wears in Level 2. The bank
-// takes the WRECK$ from each run. What is bought is kept: the shop only resets when the board
-// is powered on, not between runs. Level 2 will read the choices from these variables.
+// After a level the shop sells what the jaguar drives, wields and wears in the next one. UP / DOWN
+// pick a tab on the left, LEFT / RIGHT look through that tab's items, SET buys (and wears) the
+// item on show, and the GO tab starts the next level. What is bought is kept until the board is
+// powered off.
 
-enum { SH_CAR, SH_HAMMER, SH_GEM, SH_BEAR, SH_BG, SH_NEXT };
-#define SHOP_ROWS 16 // the rows the cursor moves over, the last one is NEXT
-static const struct { int kind, idx, price; const char *name; } shop_rows[SHOP_ROWS] = {
-    {SH_CAR, 0, 0, "URUS"},          {SH_CAR, 1, 300, "PICKUP"},
-    {SH_CAR, 2, 800, "PORSCHE"},     {SH_CAR, 3, 1500, "FERRARI"},
-    {SH_HAMMER, 0, 0, "CLASSIC"},    {SH_HAMMER, 1, 400, "SHINY BLACK"},
-    {SH_GEM, 0, 150, "DIAMOND"},     {SH_GEM, 1, 150, "SAPPHIRE"},
-    {SH_GEM, 2, 150, "RUBY"},        {SH_GEM, 3, 150, "EMERALD"},
-    {SH_BEAR, 0, 0, "JAGUAR"},       {SH_BEAR, 1, 500, "BEAR"},
-    {SH_BG, 0, 0, "RACE TRACK"},     {SH_BG, 1, 0, "TOWN"},
-    {SH_BG, 2, 0, "VILLAGE"},        {SH_NEXT, 0, 0, "NEXT"},
-};
+enum { T_CAR, T_HAMMER, T_HERO, T_WORLD, T_GO, N_TABS };
+static const char *const tab_name[N_TABS] = {"CAR", "HAMMER", "HERO", "WORLD", "GO!"};
+static const int tab_count[N_TABS] = {4, 2, 2, 3, 1};
 
-static int shop_cur;            // the row the cursor is on
+static int shop_tab;            // the tab the cursor is on
+static int shop_idx[N_TABS];    // the item on show in each tab
+static int shop_msg_t;          // ticks left of the "not enough" warning
 static int bank;                // WRECK$ to spend
 static int shop_changed;        // something on the shop screen changed this tick
-static int car_sel, ham_sel, bear_sel, bg_sel;
-static uint8_t car_owned[4] = {1, 0, 0, 0};
-static uint8_t ham_owned[2] = {1, 0};
-static uint8_t bear_owned[2] = {1, 0};
-static uint8_t gem_owned[4], gem_on[4];
+
+static int *tab_sel(int t) {
+    static int none;
+    switch (t) {
+    case T_CAR: return &car_sel;
+    case T_HAMMER: return &ham_sel;
+    case T_HERO: return &hero_sel;
+    case T_WORLD: return &bg_sel;
+    default: return &none;
+    }
+}
+
+static int item_price(int t, int i) {
+    return t == T_CAR ? car_price[i] : t == T_HAMMER ? ham_price[i] : t == T_HERO ? hero_price[i] : 0;
+}
+
+static int item_owned(int t, int i) {
+    return t == T_CAR ? car_owned[i] : t == T_HAMMER ? ham_owned[i] : t == T_HERO ? hero_owned[i] : 1;
+}
 
 static void enter_shop(void) {
     bank += wreck;     // the run's WRECK$ goes in the bank
     wreck = 0;
-    shop_cur = 0;
+    shop_tab = T_CAR;
+    for (int t = 0; t < N_TABS; t++) shop_idx[t] = *tab_sel(t);
+    shop_msg_t = 0;
     state = S_SHOP;
     state_t = 0;
     shop_changed = 1;
 }
 
-// Buy or select the row under the cursor. Owned items are just selected; gems toggle on and off.
+// SET: buy the item on show if it is not owned yet, then wear it. On the GO tab, start the next level.
 static void shop_action(void) {
-    int kind = shop_rows[shop_cur].kind, i = shop_rows[shop_cur].idx, price = shop_rows[shop_cur].price;
-    uint8_t *owned = NULL;
-    switch (kind) {
-    case SH_CAR:   owned = car_owned + i; break;
-    case SH_HAMMER: owned = ham_owned + i; break;
-    case SH_BEAR:  owned = bear_owned + i; break;
-    case SH_GEM:
-        if (gem_owned[i]) {
-            gem_on[i] = !gem_on[i];
-        } else if (bank >= price) {
-            bank -= price;
-            gem_owned[i] = gem_on[i] = 1;
+    int t = shop_tab, i = shop_idx[t];
+    if (t == T_GO) {
+        level++;
+        start_level();
+        return;
+    }
+    if (!item_owned(t, i)) {
+        if (bank < item_price(t, i)) {
+            shop_msg_t = 30;
+            return;
         }
-        shop_changed = 1;
-        return;
-    case SH_BG:
-        bg_sel = i;
-        shop_changed = 1;
-        return;
-    case SH_NEXT:
-        game_init(); // on to the title; Level 2 will start from here once it exists
-        return;
+        bank -= item_price(t, i);
+        if (t == T_CAR) car_owned[i] = 1;
+        if (t == T_HAMMER) ham_owned[i] = 1;
+        if (t == T_HERO) hero_owned[i] = 1;
     }
-    if (!*owned) {
-        if (bank < price) return;
-        bank -= price;
-        *owned = 1;
-    }
-    if (kind == SH_CAR) car_sel = i;
-    if (kind == SH_HAMMER) ham_sel = i;
-    if (kind == SH_BEAR) bear_sel = i;
-    shop_changed = 1;
+    *tab_sel(t) = i;
 }
 
 static void shop_step(uint8_t pressed) {
-    if ((pressed & JOY_UP) && shop_cur > 0) { shop_cur--; shop_changed = 1; }
-    if ((pressed & JOY_DOWN) && shop_cur < SHOP_ROWS - 1) { shop_cur++; shop_changed = 1; }
-    if (pressed & JOY_SET) shop_action();
+    if ((pressed & JOY_UP) && shop_tab > 0) { shop_tab--; shop_changed = 1; }
+    if ((pressed & JOY_DOWN) && shop_tab < N_TABS - 1) { shop_tab++; shop_changed = 1; }
+    if ((pressed & JOY_LEFT) && shop_idx[shop_tab] > 0) { shop_idx[shop_tab]--; shop_changed = 1; }
+    if ((pressed & JOY_RIGHT) && shop_idx[shop_tab] < tab_count[shop_tab] - 1) { shop_idx[shop_tab]++; shop_changed = 1; }
+    if (pressed & (JOY_SET | JOY_MID)) { shop_action(); shop_changed = 1; }
+    if (shop_msg_t) shop_msg_t--;
 }
 
 // ---- Firmware entry points -------------------------------------------------------------
@@ -444,7 +470,10 @@ static void step(uint8_t held, uint8_t pressed) {
 
     switch (state) {
     case S_TITLE:
-        if (pressed & JOY_SET) start_level();
+        if (pressed & JOY_SET) {
+            level = 1;
+            start_level();
+        }
         return;
 
     case S_PLAY: {
@@ -485,7 +514,7 @@ static void step(uint8_t held, uint8_t pressed) {
 
         // The car fires gorillas until it is wrecked.
         gorilla_t++;
-        if (gorilla_t >= GORILLA_FIRST && (gorilla_t - GORILLA_FIRST) % GORILLA_EVERY == 0)
+        if (gorilla_t >= GORILLA_FIRST && (gorilla_t - GORILLA_FIRST) % gor_every == 0)
             fire_gorilla();
 
         for (int i = 0; i < GORILLA_MAX; i++) {
@@ -520,7 +549,7 @@ static void step(uint8_t held, uint8_t pressed) {
                 } else {
                     hits++;
                     immune = IMMUNE_TICKS;
-                    if (hits >= JAG_HITS) {
+                    if (hits >= jag_hits) {
                         state = S_LOST;
                         state_t = 0;
                         return;
@@ -595,7 +624,8 @@ static void mark_for_tick(void) {
         mark(0, 10, GAME_W - 1, 50);
         mark(0, 280, GAME_W - 1, 310);
     } else if (state == S_SHOP) {
-        if (shop_changed) mark_all(); // the shop only redraws when something changed
+        if (shop_changed) mark_all();
+        else mark(130, 52, GAME_W - 8, 310); // the picture bobs, the arrows blink
     } else if (state == S_DONE || state == S_LOST) {
         mark_all(); // these screens are mostly text and are not drawn often
     } else {
@@ -632,6 +662,10 @@ const uint32_t *game_dirty_tiles(void) {
 // The background is the same every tick, so it is drawn one row at a time: sky above the
 // road, a row of buildings standing on the road line, and the road with its white line.
 static void draw_background(void) {
+    if (level > 1) { // from level 2 the backdrop is the picture chosen in the shop
+        memcpy(strip, shop_bg[bg_sel] + (size_t)strip_y0 * GAME_W, (size_t)strip_rows * GAME_W * sizeof *strip);
+        return;
+    }
     static const struct { int x, w, h; } b[] = {
         {0, 60, 130}, {70, 44, 96}, {124, 70, 150}, {210, 40, 86},
         {260, 56, 120}, {330, 64, 160}, {404, 76, 110},
@@ -666,18 +700,37 @@ static void blit_dir(const uint16_t *spr, int w, int h, int x, int y, int flip) 
 
 static void blit(const uint16_t *spr, int w, int h, int x, int y) { blit_dir(spr, w, h, x, y, 0); }
 
+// Like blit_dir, but `s` times bigger, and `dark` halves the brightness (the shiny black hammer).
+static void blit_scaled(const uint16_t *spr, int w, int h, int x, int y, int s, int flip, int dark) {
+    for (int yy = 0; yy < h * s; yy++) {
+        int py = y + yy;
+        if (py < strip_y0 || py >= strip_y0 + strip_rows) continue;
+        const uint16_t *row = spr + (yy / s) * w;
+        for (int xx = 0; xx < w * s; xx++) {
+            int sx = xx / s;
+            uint16_t c = row[flip ? w - 1 - sx : sx];
+            int px = x + xx;
+            if (c == RECK_KEY || px < 0 || px >= GAME_W) continue;
+            strip[(py - strip_y0) * GAME_W + px] = dark ? (uint16_t)((c & 0xF7DE) >> 1) : c;
+        }
+    }
+}
+
+// The sprite for car number i: the Urus from the first level, then the shop's three cars.
+static const uint16_t *car_sprite(int i) { return i == 0 ? reck_car_intact : shop_car[i - 1]; }
+
 static void draw_car(void) {
-    blit(reck_car_intact, RECK_CAR_W, RECK_CAR_H, car_x, CAR_Y);
+    blit(car_sprite(car_sel), RECK_CAR_W, RECK_CAR_H, car_x, CAR_Y);
 
     // Cracks as the car takes damage, and the health bar above it.
-    int n = (CAR_HP_MAX - car_hp) * 8 / CAR_HP_MAX;
+    int n = (car_hp_max - car_hp) * 8 / car_hp_max;
     for (int i = 0; i < n; i++) {
         int x = car_x + 40 + i * 12;
         line(x, CAR_Y + 44, x + 6, CAR_Y + 60, 2, COL_TEXT);
     }
     fill(car_x, CAR_Y - 12, CAR_W, 6, COL_BAR_BG);
-    int w = car_hp * CAR_W / CAR_HP_MAX;
-    fill(car_x, CAR_Y - 12, w, 6, car_hp > CAR_HP_MAX / 2 ? COL_GREEN : COL_RED);
+    int w = car_hp * CAR_W / car_hp_max;
+    fill(car_x, CAR_Y - 12, w, 6, car_hp > car_hp_max / 2 ? COL_GREEN : COL_RED);
 }
 
 static void draw_gorillas(void) {
@@ -694,13 +747,17 @@ static void draw_man(int mx, int my, int dance) {
     int sway = dance ? (((state_t / 8) & 1) ? -8 : 8) : 0;
     int x = mx + sway;
     int flip = facing < 0;
-    blit_dir(reck_jaguar, RECK_JAG_W, RECK_JAG_H, x - RECK_JAG_W / 2, my - RECK_JAG_H, flip);
+    blit_dir(hero_sel ? shop_bear : reck_jaguar, RECK_JAG_W, RECK_JAG_H, x - RECK_JAG_W / 2, my - RECK_JAG_H, flip);
 
     // The hammer: frame 1 when at rest (raised behind), else the frame for this swing tick.
     int f = swing_t ? swing_t : 1;
     int gx = x + facing * GRIP_DX, gy = my + GRIP_DY;
-    blit_dir(reck_hammer[f - 1], RECK_HAMMER_W, RECK_HAMMER_W, gx - RECK_HAMMER_PIVOT,
-             gy - RECK_HAMMER_PIVOT, flip);
+    if (ham_sel)
+        blit_scaled(reck_hammer[f - 1], RECK_HAMMER_W, RECK_HAMMER_W, gx - RECK_HAMMER_PIVOT,
+                    gy - RECK_HAMMER_PIVOT, 1, flip, 1);
+    else
+        blit_dir(reck_hammer[f - 1], RECK_HAMMER_W, RECK_HAMMER_W, gx - RECK_HAMMER_PIVOT,
+                 gy - RECK_HAMMER_PIVOT, flip);
 
     if (!dance) {
         if (shield_t) {
@@ -723,8 +780,10 @@ static void draw_hud(void) {
     char buf[32];
     snprintf(buf, sizeof buf, "WRECK$ %d", wreck);
     text(8, 7, buf, COL_TEXT, 2);
-    snprintf(buf, sizeof buf, "HITS %d/%d", hits, JAG_HITS);
-    text(GAME_W - text_width(buf, 2) - 8, 7, buf, hits >= JAG_HITS - 1 ? COL_RED : COL_TEXT, 2);
+    snprintf(buf, sizeof buf, "LEVEL %d", level);
+    text_centred(7, buf, COL_GOLD, 2);
+    snprintf(buf, sizeof buf, "HITS %d/%d", hits, jag_hits);
+    text(GAME_W - text_width(buf, 2) - 8, 7, buf, hits >= jag_hits - 1 ? COL_RED : COL_TEXT, 2);
 }
 
 static void draw_play(void) {
@@ -745,64 +804,98 @@ static void draw_play(void) {
     draw_hud();
 }
 
-// The shop: the chosen Level 2 backdrop behind a panel with the list on the left, and a preview
-// of the cursor's choice on the right.
+// ---- The shop screen ------------------------------------------------------------------
+// Tabs down the left, one big picture on the right, and a name and a price under it. The
+// backdrop behind is the one you picked for the next level, dimmed.
 #define COL_PANEL RGB565(14, 10, 26)
 
-static void shop_status(int r, char *out, size_t n, uint16_t *col) {
-    int kind = shop_rows[r].kind, i = shop_rows[r].idx, price = shop_rows[r].price;
-    uint8_t owned = 0;
-    int sel = 0;
-    switch (kind) {
-    case SH_CAR:   owned = car_owned[i]; sel = car_sel == i; break;
-    case SH_HAMMER: owned = ham_owned[i]; sel = ham_sel == i; break;
-    case SH_BEAR:  owned = bear_owned[i]; sel = bear_sel == i; break;
-    case SH_GEM:   owned = gem_owned[i]; sel = gem_on[i]; break;
-    case SH_BG:    owned = 1; sel = bg_sel == i; break;
-    default:       out[0] = 0; return;
-    }
-    *col = COL_TEXT;
-    if (kind == SH_GEM && owned) { snprintf(out, n, sel ? "ON" : "OFF"); return; }
-    if (owned) { snprintf(out, n, sel ? "ON" : "OWNED"); return; }
-    snprintf(out, n, "$%d", price);
-    *col = bank >= price ? COL_GOLD : COL_RED;
+static void shop_text_right(int y, const char *s, uint16_t c, int scale) {
+    text(GAME_W - 12 - text_width(s, scale), y, s, c, scale);
 }
 
 static void shop_draw(void) {
-    // The backdrop is the chosen Level 2 picture, a strip at a time.
-    memcpy(strip, shop_bg[bg_sel] + (size_t)strip_y0 * GAME_W, (size_t)strip_rows * GAME_W * sizeof *strip);
-    fill(0, 46, 252, 274, COL_PANEL);
-
-    text(8, 6, "SHOP", COL_GOLD, 3);
+    for (int r = 0; r < strip_rows; r++) { // dim the backdrop
+        const uint16_t *src = shop_bg[bg_sel] + (size_t)(strip_y0 + r) * GAME_W;
+        uint16_t *dst = strip + r * GAME_W;
+        for (int x = 0; x < GAME_W; x++) dst[x] = (uint16_t)((src[x] & 0xF7DE) >> 1);
+    }
+    fill(0, 0, GAME_W, 44, COL_PANEL);
+    text(12, 10, "SHOP", COL_GOLD, 3);
     char buf[32];
     snprintf(buf, sizeof buf, "WRECK$ %d", bank);
-    text(8, 32, buf, COL_GOLD, 2);
+    shop_text_right(14, buf, COL_GOLD, 2);
 
-    for (int r = 0; r < SHOP_ROWS; r++) {
-        int y = 52 + r * 16;
-        if (r == shop_cur) text(4, y, ">", COL_GOLD, 2);
-        text(20, y, shop_rows[r].name, r == shop_cur ? COL_GOLD : COL_TEXT, 2);
-        char st[16];
-        uint16_t col;
-        shop_status(r, st, sizeof st, &col);
-        if (st[0]) text(156, y, st, col, 2);
+    for (int t = 0; t < N_TABS; t++) { // the tabs
+        int y = 56 + t * 50;
+        int on = t == shop_tab;
+        uint16_t bg = on ? (t == T_GO ? COL_GREEN : COL_GOLD) : COL_PANEL;
+        fill(8, y, 112, 44, bg);
+        int w = text_width(tab_name[t], 2);
+        text(8 + (112 - w) / 2, y + 15, tab_name[t], on ? COL_PANEL : COL_TEXT, 2);
     }
 
-    // The preview of the cursor's choice.
-    int kind = shop_rows[shop_cur].kind, i = shop_rows[shop_cur].idx;
-    static const char *const cat[] = {"CAR", "HAMMER", "JEWELS", "BEAR", "BACKDROP", ""};
-    text(262, 52, cat[kind], COL_GOLD, 2);
-    if (kind == SH_CAR) blit(shop_car[i], SHOP_CAR_W, SHOP_CAR_H, 270, 120);
-    if (kind == SH_HAMMER) {
-        blit(shop_hammer[i], SHOP_HAMMER_W, SHOP_HAMMER_H, 300, 84);
-        for (int g = 0, k = 0; g < 4; g++)
-            if (gem_on[g]) blit(shop_gem[g], SHOP_GEM, SHOP_GEM, 300 + 18 * k++, 156);
+    fill(130, 52, GAME_W - 138, 258, COL_PANEL);
+    int t = shop_tab, i = shop_idx[t];
+    if (t < 0 || t >= N_TABS) return;
+    int bob = ((ticks / 8) & 1) ? 3 : 0;
+    int cx = 130 + (GAME_W - 138) / 2; // the middle of the picture area
+    int hero_dark = 0;
+    (void)hero_dark;
+    switch (t) {
+    case T_CAR:
+        blit_scaled(car_sprite(i), RECK_CAR_W, RECK_CAR_H, cx - RECK_CAR_W, 62 + bob, 2, 0, 0);
+        break;
+    case T_HAMMER:
+        blit_scaled(shop_hammer[i], SHOP_HAMMER_W, SHOP_HAMMER_H, cx - SHOP_HAMMER_W * 3 / 2, 62 + bob, 3, 0, 0);
+        break;
+    case T_HERO:
+        blit_scaled(i ? shop_bear : reck_jaguar, RECK_JAG_W, RECK_JAG_H, cx - RECK_JAG_W, 62 + bob, 2, 0, 0);
+        break;
+    case T_WORLD:
+        for (int r = 0; r < strip_rows; r++) { // a half-size picture of the backdrop
+            int y = strip_y0 + r - (82 + bob);
+            if (y < 0 || y >= 160) continue;
+            const uint16_t *src = shop_bg[i] + (size_t)(y * 2) * GAME_W;
+            uint16_t *dst = strip + r * GAME_W + cx - 120;
+            for (int x = 0; x < 240; x++) dst[x] = src[x * 2];
+        }
+        break;
+    case T_GO:
+        blit_scaled(hero_sel ? shop_bear : reck_jaguar, RECK_JAG_W, RECK_JAG_H, 150, 62 + bob, 2, 0, 0);
+        text(300, 92, "LEVEL", COL_GOLD, 3);
+        snprintf(buf, sizeof buf, "%d", level + 1);
+        text(316, 132, buf, COL_TEXT, 8);
+        break;
     }
-    if (kind == SH_GEM)
-        for (int g = 0; g < 4; g++) blit(shop_gem[g], SHOP_GEM, SHOP_GEM, 268 + 48 * g, 140);
-    if (kind == SH_BEAR) blit(shop_bear, SHOP_BEAR_W, SHOP_BEAR_H, 300, 96);
-    if (kind == SH_BG) text(262, 84, shop_rows[shop_cur].name, COL_TEXT, 2);
-    if (kind == SH_NEXT) text(262, 84, "ON TO THE TITLE", COL_TEXT, 2);
+
+    if (tab_count[t] > 1) { // arrows: bright when there is more to see that way
+        text(142, 140, "<", i > 0 ? ((ticks / 10) & 1 ? COL_GOLD : COL_TEXT) : COL_BAR_BG, 6);
+        text(GAME_W - 8 - 30 - 14, 140, ">", i < tab_count[t] - 1 ? ((ticks / 10) & 1 ? COL_GOLD : COL_TEXT) : COL_BAR_BG, 6);
+    }
+
+    // The name, and what SET does with it.
+    const char *name = t == T_CAR ? car_name[i] : t == T_HAMMER ? ham_name[i] : t == T_HERO ? hero_name[i]
+                      : t == T_WORLD ? world_name[i] : "READY?";
+    text(cx - text_width(name, 2) / 2, 264, name, COL_TEXT, 2);
+    const char *line;
+    uint16_t col = COL_TEXT;
+    if (t == T_GO) {
+        line = "SET TO GO";
+        col = COL_GREEN;
+    } else if (shop_msg_t) {
+        line = "NOT ENOUGH";
+        col = COL_RED;
+    } else if (*tab_sel(t) == i) {
+        line = "WORN";
+        col = COL_GREEN;
+    } else if (item_owned(t, i)) {
+        line = "SET TO WEAR";
+    } else {
+        snprintf(buf, sizeof buf, "$%d  SET TO BUY", item_price(t, i));
+        line = buf;
+        col = bank >= item_price(t, i) ? COL_GOLD : COL_RED;
+    }
+    text(cx - text_width(line, 2) / 2, 286, line, col, 2);
 }
 
 void game_draw(uint16_t *buf, int y0, int rows) {
@@ -825,9 +918,10 @@ void game_draw(uint16_t *buf, int y0, int rows) {
     if (state == S_DONE) {
         draw_background();
         draw_man(70, 300, 1); // the jaguar, swaying with the hammer up, on the left of the text
-        text_centred(40, "LEVEL 1", COL_GOLD, 4);
-        text_centred(80, "COMPLETE", COL_GOLD, 4);
         char buf2[32];
+        snprintf(buf2, sizeof buf2, "LEVEL %d", level);
+        text_centred(40, buf2, COL_GOLD, 4);
+        text_centred(80, "COMPLETE", COL_GOLD, 4);
         snprintf(buf2, sizeof buf2, "TIME %d S", wreck_secs);
         text_centred(128, buf2, COL_TEXT, 2);
         snprintf(buf2, sizeof buf2, "BOUNCED %d", bounces);
