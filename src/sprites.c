@@ -93,49 +93,36 @@ void sp_santa(int x, int y, int wheel) {
 }
 
 // ---- The candy cane ------------------------------------------------------------------------------------------
-// The cane is put together once from the supplied pieces: one or two striped bars end to end, and the hook turned a quarter turn so its crook
-// points up at the far end. It is then drawn turned to the swing angle, still nearest neighbour (each screen pixel looks up the one source
-// pixel it lands on).
-#define BAR_W 48
-#define BAR_H 16
+// The cane is the supplied hook picture on its own (a whole little candy cane), turned a quarter turn so it points forward with the crook up
+// at the far end, then drawn bigger and turned to the swing angle. Still nearest neighbour: each screen pixel looks up the one source pixel
+// it lands on, so the pixels just get bigger.
 #define HOOK_W 16
 #define HOOK_H 20
-#define CANE_ROWS 20      // 16 for the bar and 4 more for the hook above it
-#define CANE_BAR_Y 4
-#define CANE_PIVOT_Y 12   // the middle of the bar, in the cane picture
-#define CANE_MAX_W (BAR_W * 2 + HOOK_H)
+#define CANE_PIVOT_Y 12 // the middle of the shaft, in the turned picture: where it is held
+#define CANE_SCALE 3.5f // screen pixels per picture pixel; about 70 px long
+#define CANE_SCALE_BIG 5.5f // with the cocoa
 
-static uint8_t cane_px[2][CANE_ROWS * CANE_MAX_W];
-static sprite_t cane_img[2];
+static uint8_t cane_px[HOOK_W * HOOK_H];
+static sprite_t cane_img;
 static int cane_ready;
 
 static void cane_build(void) {
-    for (int big = 0; big < 2; big++) {
-        int bars = big ? 2 : 1, w = bars * BAR_W + HOOK_H;
-        uint8_t *px = cane_px[big];
-        memset(px, 0, sizeof cane_px[big]);
-        for (int b = 0; b < bars; b++)
-            for (int r = 0; r < BAR_H; r++)
-                memcpy(px + (CANE_BAR_Y + r) * w + b * BAR_W, sa_cane_segment.px + r * BAR_W, BAR_W);
-        for (int hy = 0; hy < HOOK_W; hy++) // the hook, a quarter turn clockwise: the new picture's (x, y) is the old one's (y, HOOK_H - 1 - x)
-            for (int hx = 0; hx < HOOK_H; hx++) {
-                uint8_t c = sa_cane_hook.px[(HOOK_H - 1 - hx) * HOOK_W + hy];
-                if (c) px[hy * w + bars * BAR_W + hx] = c;
-            }
-        cane_img[big] = (sprite_t){(uint8_t)w, CANE_ROWS, px};
-    }
+    for (int y = 0; y < HOOK_W; y++) // a quarter turn clockwise: the new picture's (x, y) is the old one's (y, HOOK_H - 1 - x)
+        for (int x = 0; x < HOOK_H; x++) cane_px[y * HOOK_H + x] = sa_cane_hook.px[(HOOK_H - 1 - x) * HOOK_W + y];
+    cane_img = (sprite_t){HOOK_H, HOOK_W, cane_px};
     cane_ready = 1;
 }
 
 void sp_cane(int px, int py, int angle_deg, int big) {
     if (!cane_ready) cane_build();
-    const sprite_t *s = &cane_img[big ? 1 : 0];
+    const sprite_t *s = &cane_img;
+    float scale = big ? CANE_SCALE_BIG : CANE_SCALE;
     float a = angle_deg * 0.0174533f, ca = cosf(a), sa = sinf(a);
-    // the corners of the picture, 3/2 bigger, turned, to know which screen pixels to look at
-    float cxs[4] = {0, (float)s->w, 0, (float)s->w}, cys[4] = {-CANE_PIVOT_Y, -CANE_PIVOT_Y, (float)(CANE_ROWS - CANE_PIVOT_Y), (float)(CANE_ROWS - CANE_PIVOT_Y)};
+    // the corners of the picture, bigger and turned, to know which screen pixels to look at
+    float cxs[4] = {0, (float)s->w, 0, (float)s->w}, cys[4] = {-CANE_PIVOT_Y, -CANE_PIVOT_Y, (float)(HOOK_W - CANE_PIVOT_Y), (float)(HOOK_W - CANE_PIVOT_Y)};
     float minx = 1e9f, maxx = -1e9f, miny = 1e9f, maxy = -1e9f;
     for (int i = 0; i < 4; i++) {
-        float lx = cxs[i] * 1.5f, ly = cys[i] * 1.5f;
+        float lx = cxs[i] * scale, ly = cys[i] * scale;
         float sx = lx * ca + ly * sa, sy = -lx * sa + ly * ca;
         if (sx < minx) minx = sx;
         if (sx > maxx) maxx = sx;
@@ -149,8 +136,8 @@ void sp_cane(int px, int py, int angle_deg, int big) {
     if (xa < 0) xa = 0;
     if (xb > GAME_W) xb = GAME_W;
     if (ya >= yb || xa >= xb) return;
-    // screen offset (dx, dy) from the grip -> position along the cane (lx) and across it (ly), then 2/3 to go to source pixels: fixed point 16.16
-    const int32_t k = (int32_t)(65536.0f * 2.0f / 3.0f);
+    // screen offset (dx, dy) from the grip -> position along the cane (lx) and across it (ly), then back to picture pixels: fixed point 16.16
+    const int32_t k = (int32_t)(65536.0f / scale);
     int32_t ux = (int32_t)(ca * k), uy = (int32_t)(sa * k); // one pixel right: lx grows by ux, ly by vx
     int32_t vx = (int32_t)(sa * k), vy = (int32_t)(ca * k); // one pixel down: lx falls by uy, ly grows by vy
     for (int yy = ya; yy < yb; yy++) {
@@ -159,7 +146,7 @@ void sp_cane(int px, int py, int angle_deg, int big) {
         uint16_t *out = gfx_row(yy);
         for (int xx = xa; xx < xb; xx++, lx += ux, ly += vx) {
             int sx = lx >> 16, sy = ly >> 16;
-            if ((unsigned)sx >= s->w || (unsigned)sy >= CANE_ROWS) continue;
+            if ((unsigned)sx >= s->w || (unsigned)sy >= HOOK_W) continue;
             uint8_t c = s->px[sy * s->w + sx];
             if (c) out[xx] = sa_pal[c];
         }

@@ -336,9 +336,9 @@ static void mark_changes(void) {
     int sy = (int)santa_y - SANTA_H * ART;
     dirty_mark(SANTA_X - 4, sy - 6, SANTA_FRONT + 6, (int)santa_y + 4);
     if (swing_t >= 0) {
-        // the cane is swung from the grip, CANE_GRIP_X / _Y from the bike's top-left corner, and reaches 115 (big: 190) px; it ends up
+        // the cane is swung from the grip, CANE_GRIP_X / _Y from the bike's top-left corner, and reaches about 70 (big: 110) px; it ends up
         // below the road line at the bottom of the swing
-        int len = big_t > 0 ? 190 : 115, down = big_t > 0 ? 140 : 85;
+        int len = big_t > 0 ? 140 : 95, down = big_t > 0 ? 110 : 75;
         dirty_mark(SANTA_X + CANE_GRIP_X - 30, sy + CANE_GRIP_Y - len, SANTA_X + CANE_GRIP_X + len, sy + CANE_GRIP_Y + down);
     }
     for (int i = 0; i < MAX_ELVES; i++) {
