@@ -25,8 +25,7 @@ alternate pins GP2 (SCK), GP3 (TX/MOSI) and GP4 (RX/MISO), all on the GP0–GP8 
 
 ## Display module
 
-The 3.5" module (the MSP3520 user manual is in the shell-shock branch's `docs/datasheets/`)
-has the signal pins below. Check the labels on your module against this table.
+The 3.5" module (MSP3520) has the signal pins below. Check the labels on your module against this table.
 
 | Module pin | Signal | RP2040 USB stick |
 |---|---|---|
@@ -38,8 +37,12 @@ has the signal pins below. Check the labels on your module against this table.
 | SDI (MOSI) | SPI data into the panel | GP3 |
 | SCK | SPI clock | GP2 |
 | SDO (MISO) | SPI data out (status reads only) | GP4 |
+| LED / BL | Backlight | 3V3 for always on, or GP8 with `PIN_BL 8` |
 
 The module's touch pins and SD card header aren't used.
+
+BL: on this module the backlight is on when BL is tied to 3V3. If your module lights
+only when BL is grounded, wire it to GND instead and keep `PIN_BL -1`.
 
 ## Joystick
 
@@ -63,7 +66,7 @@ The firmware uses these defaults from the ILI9488 driver. Run the diagnostic fir
 - **Orientation and colour order** (`ILI9488_MADCTL` in `lib/ili9488/include/ili9488.h`,
   currently 0x28, landscape BGR). Mirrored or upside-down output: try 0xE8. Swapped red
   and blue: clear the BGR bit (0x08).
-- **SPI clock** (`SPI_BAUD` in `src/config.h`, 20 MHz). Drop it to 15 MHz if the picture is noisy.
+- **SPI clock** (`SPI_BAUD` in `src/config.h`). Drop it to 15 MHz if the picture is noisy.
 - **Frame rate.** A full frame is 460 KB, so the firmware sends only the strips that
   changed. Fast-moving pictures will still update at a few frames a second.
 
@@ -71,3 +74,24 @@ The firmware uses these defaults from the ILI9488 driver. Run the diagnostic fir
 
 The stick runs from USB. The display takes its supply from the 3V3 pin. Check the
 module's current draw, including the backlight, before adding anything else to the 3V3 rail.
+
+## RP2350 USB board
+
+The RP2350 version of the stick has the same shape and the same edge pins as the RP2040 one,
+so the display and joystick wiring above doesn't change. The differences are below.
+
+| Part | Details |
+|---|---|
+| MCU | **RP2350A** (QFN-60), dual core, 520 KB SRAM, 12 MHz crystal |
+| Flash | The product sheet says 4 MB. The schematic shows a **W25Q128JV** (16 MB). Check the chip on your board. |
+| RGB LED | **WS2812B-0807** (`LE1`) on **GP22**. The RP2040 stick has no LED. |
+| Size | 17.5 × 38.0 mm, 4.8 g, USB-A plug |
+
+![RP2350 USB board pinout](images/rp2350_pinout.jpg)
+
+![RP2350 USB board description](images/rp2350_desc.jpg)
+
+![RP2350 USB board schematic](images/rp2350_schematics.png)
+
+The firmware picks the LED pin with `PICO_RP2350` (see [`src/config.h`](../src/config.h)):
+GP22 on RP2350, none on RP2040. `tinker_pad.sh` builds for `pico2` by default.
