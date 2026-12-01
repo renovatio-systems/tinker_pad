@@ -55,6 +55,7 @@ static void sprite_set(int i, const xa_picture_t *pic, int k) {
 // The name is two blackletter bitmaps (title_name.h): "Santa's Candy Cane" and "RAMPAGE!".
 #define NAME1_Y 26
 #define NAME2_Y 92
+#define NAME3_Y 168 // "Merry Christmas", small, under the name
 #define PROMPT "PRESS SET"
 #define PROMPT_Y 250
 
@@ -168,7 +169,7 @@ void title_update(void) {
         acc_us -= STEP_US;
         step();
     }
-    if (name_shown != before) dirty_mark(0, NAME1_Y - 4, GAME_W - 1, NAME2_Y + NAME_LINE2_H + 4);
+    if (name_shown != before) dirty_mark(0, NAME1_Y - 4, GAME_W - 1, NAME3_Y + NAME_LINE3_H + 4);
 
     // the prompt blinks once the name is up
     int on = name_shown == 2 && ((now / 500000) & 1);
@@ -224,6 +225,7 @@ void title_draw(uint16_t *buf, int y0, int rows) {
         uint16_t c = name_shown == 1 ? COL_DKRED : COL_RED;
         gfx_bitmap((GAME_W - NAME_LINE1_W) / 2, NAME1_Y, name_line1, NAME_LINE1_W, NAME_LINE1_H, c);
         gfx_bitmap((GAME_W - NAME_LINE2_W) / 2, NAME2_Y, name_line2, NAME_LINE2_W, NAME_LINE2_H, c);
+        gfx_bitmap((GAME_W - NAME_LINE3_W) / 2, NAME3_Y, name_line3, NAME_LINE3_W, NAME_LINE3_H, name_shown == 1 ? COL_DKRED : COL_WHITE);
     }
     if (prompt_on) gfx_text_centred(PROMPT_Y, PROMPT, COL_WHITE, 2);
 }
