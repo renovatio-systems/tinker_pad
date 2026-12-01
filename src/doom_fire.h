@@ -10,6 +10,10 @@
  *   FIRE_RGB565_SWAP         1 = byte-swap RGB565 output (most SPI LCDs
  *                            such as ILI9341/ST7789 driven over DMA want this)
  *   FIRE_NO_WIND             1 = flames go straight up (no sideways drift)
+ *   FIRE_DECAY_T0, FIRE_DECAY_T1  how fast flames cool as they rise. Each cell loses 0, 1 or 2
+ *                            levels from the cell below, chosen from a random byte: below T0 -> 0,
+ *                            below T1 -> 1, otherwise 2. The defaults (86, 171) give the original
+ *                            even thirds. Raising them cools slower, so the flames climb higher.
  *
  * Typical main loop:
  *
@@ -39,6 +43,12 @@ extern "C" {
 #endif
 #ifndef FIRE_NO_WIND
 #define FIRE_NO_WIND 0
+#endif
+#ifndef FIRE_DECAY_T0
+#define FIRE_DECAY_T0 86
+#endif
+#ifndef FIRE_DECAY_T1
+#define FIRE_DECAY_T1 171
 #endif
 
 #define FIRE_MAX_INTENSITY 36u

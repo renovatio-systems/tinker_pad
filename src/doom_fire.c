@@ -88,8 +88,9 @@ FIRE_INLINE uint16_t fire_rand16(void)
     return x;
 }
 
-/* Map a random byte to 0,1,2 (near-uniform) without division. */
-#define DECAY(byte) ((uint8_t)(((uint16_t)(uint8_t)(byte) * 3u) >> 8))
+/* Map a random byte to 0, 1 or 2 levels of cooling: below T0 -> 0, below T1 -> 1, else 2.
+ * With the default thresholds this is the original near-uniform choice. */
+#define DECAY(byte) ((uint8_t)((uint8_t)(byte) < FIRE_DECAY_T0 ? 0u : (uint8_t)(byte) < FIRE_DECAY_T1 ? 1u : 2u))
 
 #if FIRE_NO_WIND
 #define WIND(d) 0

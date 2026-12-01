@@ -3,6 +3,10 @@ add_executable(tinker_pad main.c game.c input.c led.c doom_fire.c)
 # Doom fire grid: 480 x 320 screen / 4 pixels per cell
 target_compile_definitions(tinker_pad PRIVATE FIRE_WIDTH=120 FIRE_HEIGHT=80)
 
+# Flames cool slower than the original (which stops at about 45% of the screen), so they climb
+# to about two thirds: cooling of 0 / 1 / 2 levels per row about 50% / 39% / 11% of the time.
+target_compile_definitions(tinker_pad PRIVATE FIRE_DECAY_T0=128 FIRE_DECAY_T1=228)
+
 pico_generate_pio_header(tinker_pad ${CMAKE_CURRENT_LIST_DIR}/ws2812.pio)
 
 target_include_directories(tinker_pad PRIVATE ${CMAKE_CURRENT_LIST_DIR})
