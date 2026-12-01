@@ -17,6 +17,7 @@
 #   SERIAL_PORT    (default /dev/ttyACM0)
 #   DRIVE          (default /run/media/$USER/RP2350)
 #   BUILD_DIR      (default b2350)
+#   PIXEL_MHZ      pixel clock: 20, 25, 30 or 37.5 (default: the CMake default, 30)
 #   PICOTOOL_FETCH_FROM_GIT_PATH  (default ~/.cache/tinker_pad/picotool)
 
 set -euo pipefail
@@ -53,7 +54,7 @@ do_clean() {
 
 do_configure() {
     say "configuring $BUILD_DIR for $PICO_BOARD"
-    cmake -S . -B "$BUILD_DIR" -DPICO_BOARD="$PICO_BOARD" >/dev/null
+    cmake -S . -B "$BUILD_DIR" -DPICO_BOARD="$PICO_BOARD" ${PIXEL_MHZ:+-DILI9488_PIXEL_MHZ="$PIXEL_MHZ"} >/dev/null
 }
 
 do_build() {

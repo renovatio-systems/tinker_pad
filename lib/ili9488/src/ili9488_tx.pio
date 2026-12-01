@@ -1,0 +1,15 @@
+;
+; Pixel output for the ILI9488: SPI mode 0, transmit only, MSB first, two PIO cycles a bit.
+; Unlike the hardware SPI block, which leaves a gap of about 1.5 clocks between bytes, this
+; clocks every bit back to back, so a strip goes out about 16% faster at the same bit rate.
+;
+.pio_version 0
+
+.program ili9488_tx
+.side_set 1
+
+.wrap_target
+    out pins, 1  side 0   ; data setup with the clock low (side-set still takes place when stalled,
+                          ; so the clock idles low between transfers)
+    nop          side 1   ; clock high: the panel samples the bit
+.wrap

@@ -1,7 +1,10 @@
 #include "ili9488.h"
 
 #include "font5x7.h"
+#include "hardware/clocks.h"
 #include "hardware/dma.h"
+#include "hardware/pio.h"
+#include "ili9488_tx.pio.h"
 #include "pico/stdlib.h"
 
 #define READ_BAUD (1000 * 1000) // reads are only specified up to a few MHz
@@ -9,6 +12,20 @@
 static ili9488_config_t cfg;
 static uint8_t line_buf[ILI9488_WIDTH * ILI9488_BYTES_PER_PIXEL];
 static int dma_chan = -1;
+// Pixel bursts go out through a PIO state machine instead of the SPI block (see ili9488_tx.pio).
+// Commands and reads still use the SPI block. Build with -DILI9488_PIO=0 for SPI only.
+#ifndef ILI9488_PIO
+#define ILI9488_PIO 1
+#endif
+// Bit rate of the PIO pixel burst. Defaults to the requested SPI clock, rounded down by the divider.
+#ifndef ILI9488_PIXEL_BAUD
+#define ILI9488_PIXEL_BAUD 0
+#endif
+#if ILI9488_PIO
+static PIO tx_pio;
+static uint tx_sm;
+static bool tx_ready;
+#endif
 static bool dma_busy; // a DMA pixel transfer is in flight, CS still low
 
 // Command, data length, data...  Terminated by a zero command.
@@ -94,6 +111,27 @@ uint ili9488_init(const ili9488_config_t *c) {
         write_data(p + 2, p[1]);
     }
 
+#if ILI9488_PIO
+    uint tx_off;
+    if (pio_claim_free_sm_and_add_program_for_gpio_range(&ili9488_tx_program, &tx_pio, &tx_sm, &tx_off,
+                                                         cfg.pin_sck < cfg.pin_mosi ? cfg.pin_sck : cfg.pin_mosi,
+                                                         3, false)) {
+        pio_sm_config pc = ili9488_tx_program_get_default_config(tx_off);
+        sm_config_set_out_pins(&pc, cfg.pin_mosi, 1);
+        sm_config_set_sideset_pins(&pc, cfg.pin_sck);
+        sm_config_set_out_shift(&pc, false, true, 8); // MSB first, autopull every byte
+        sm_config_set_fifo_join(&pc, PIO_FIFO_JOIN_TX);
+        uint baud = ILI9488_PIXEL_BAUD ? ILI9488_PIXEL_BAUD : cfg.baud;
+        sm_config_set_clkdiv(&pc, (float)clock_get_hz(clk_sys) / (2.0f * (float)baud));
+        pio_sm_init(tx_pio, tx_sm, tx_off, &pc);
+        pio_sm_set_pindirs_with_mask(tx_pio, tx_sm, (1u << cfg.pin_sck) | (1u << cfg.pin_mosi),
+                                     (1u << cfg.pin_sck) | (1u << cfg.pin_mosi));
+        pio_sm_set_pins_with_mask(tx_pio, tx_sm, 0, (1u << cfg.pin_sck) | (1u << cfg.pin_mosi));
+        pio_sm_set_enabled(tx_pio, tx_sm, true);
+        tx_ready = true;
+    }
+#endif
+
     write_cmd(0x11); // sleep out
     sleep_ms(120);
     write_cmd(0x29); // display on
@@ -146,6 +184,17 @@ void ili9488_blit_dma(int x, int y, int w, int h, const uint8_t *pixels) {
     cs(0);
     dma_channel_config dc_cfg = dma_channel_get_default_config(dma_chan);
     channel_config_set_transfer_data_size(&dc_cfg, DMA_SIZE_8);
+#if ILI9488_PIO
+    if (tx_ready) {
+        pio_gpio_init(tx_pio, cfg.pin_sck); // hand the clock and data pins to the PIO
+        pio_gpio_init(tx_pio, cfg.pin_mosi);
+        channel_config_set_dreq(&dc_cfg, pio_get_dreq(tx_pio, tx_sm, true));
+        dma_channel_configure(dma_chan, &dc_cfg, &tx_pio->txf[tx_sm], pixels,
+                              (uint)(ILI9488_BYTES_PER_PIXEL * w * h), true);
+        dma_busy = true;
+        return;
+    }
+#endif
     channel_config_set_dreq(&dc_cfg, spi_get_dreq(cfg.spi, true));
     dma_channel_configure(dma_chan, &dc_cfg, &spi_get_hw(cfg.spi)->dr, pixels,
                           (uint)(ILI9488_BYTES_PER_PIXEL * w * h), true);
@@ -156,6 +205,16 @@ void ili9488_wait(void) {
     if (!dma_busy) return;
     dma_busy = false;
     dma_channel_wait_for_finish_blocking(dma_chan);
+#if ILI9488_PIO
+    if (tx_ready) {
+        while (!pio_sm_is_tx_fifo_empty(tx_pio, tx_sm)) tight_loop_contents();
+        busy_wait_us_32(2); // the last byte is still in the shift register: 8 bits take under 1 us
+        cs(1);
+        gpio_set_function(cfg.pin_sck, GPIO_FUNC_SPI); // back to the SPI block for commands
+        gpio_set_function(cfg.pin_mosi, GPIO_FUNC_SPI);
+        return;
+    }
+#endif
     while (spi_is_busy(cfg.spi)) tight_loop_contents();
     cs(1);
     // Transmit-only DMA still fills the receive FIFO; empty it so later reads are clean.
