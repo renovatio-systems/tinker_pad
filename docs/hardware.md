@@ -25,8 +25,7 @@ alternate pins GP2 (SCK), GP3 (TX/MOSI) and GP4 (RX/MISO), all on the GP0–GP8 
 
 ## Display module
 
-The 3.5" module (the MSP3520 user manual is in the shell-shock branch's `docs/datasheets/`)
-has the signal pins below. Check the labels on your module against this table.
+The 3.5" module (MSP3520) has the signal pins below. Check the labels on your module against this table.
 
 | Module pin | Signal | RP2040 USB stick |
 |---|---|---|
@@ -38,8 +37,12 @@ has the signal pins below. Check the labels on your module against this table.
 | SDI (MOSI) | SPI data into the panel | GP3 |
 | SCK | SPI clock | GP2 |
 | SDO (MISO) | SPI data out (status reads only) | GP4 |
+| LED / BL | Backlight | 3V3 for always on, or GP8 with `PIN_BL 8` |
 
 The module's touch pins and SD card header aren't used.
+
+BL: on this module the backlight is on when BL is tied to 3V3. If your module lights
+only when BL is grounded, wire it to GND instead and keep `PIN_BL -1`.
 
 ## Joystick
 
@@ -63,7 +66,7 @@ The firmware uses these defaults from the ILI9488 driver. Run the diagnostic fir
 - **Orientation and colour order** (`ILI9488_MADCTL` in `lib/ili9488/include/ili9488.h`,
   currently 0x28, landscape BGR). Mirrored or upside-down output: try 0xE8. Swapped red
   and blue: clear the BGR bit (0x08).
-- **SPI clock** (`SPI_BAUD` in `src/config.h`, 20 MHz). Drop it to 15 MHz if the picture is noisy.
+- **SPI clock** (`SPI_BAUD` in `src/config.h`). Drop it to 15 MHz if the picture is noisy.
 - **Frame rate.** A full frame is 460 KB, so the firmware sends only the strips that
   changed. Fast-moving pictures will still update at a few frames a second.
 
