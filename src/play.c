@@ -272,7 +272,11 @@ int play_update(uint8_t held, uint8_t pressed) {
         }
         e->x -= speed + e->own;
         e->frame++;
-        if (e->lane == lane && e->x <= SANTA_FRONT - 24) { // it got to Santa
+        // An elf only gets Santa while it is on top of the bike: from reaching the front until it has gone past the back. One that has already
+        // shambled past (in another lane) is behind him and can not hurt him if he moves into its lane afterwards. Santa must also have got
+        // to the lane on the screen, not just been told to go there.
+        int on_bike = e->x <= SANTA_FRONT - 24 && e->x + ELF_W * ART > SANTA_X + 16;
+        if (on_bike && e->lane == lane && fabsf(santa_y - (float)LANE_FEET(e->lane)) < 14) { // it got to Santa
             e->alive = 0;
             hearts--;
             shake_t = SHAKE_FRAMES;
