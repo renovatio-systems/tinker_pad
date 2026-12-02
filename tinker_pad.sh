@@ -30,7 +30,7 @@ SERIAL_PORT="${SERIAL_PORT:-/dev/ttyACM0}"
 DRIVE="${DRIVE:-/run/media/${USER:-skb}/RP2350}"
 BUILD_DIR="${BUILD_DIR:-b2350}"
 UF2="${UF2:-}"
-# Find the firmware image whatever the CMake target is called (tinker_pad, blank_canvas, ...).
+# Find the firmware image (build/src/tinker_pad.uf2).
 find_uf2() {
     if [ -n "$UF2" ] && [ -f "$UF2" ]; then return 0; fi
     UF2=$(ls "$BUILD_DIR"/src/*.uf2 2>/dev/null | head -n 1 || true)
