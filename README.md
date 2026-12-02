@@ -33,7 +33,8 @@ Santa rides the bike with dark glasses, and the elves are walkers (slow), runner
 | MID | Throw a fireball (about 0.3 s between throws) |
 | SET (playing) | Pause and resume |
 | SET (game over) | Back to the title |
-| RST | Back to the title |
+| RST (playing or paused) | Asks you to confirm a reset, showing your score: RST again resets to the title, SET goes back to the game |
+| RST (title or game over) | Back to the title |
 
 Hold MID while you power the board on to run the display test.
 

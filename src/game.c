@@ -1,10 +1,11 @@
 // Candy Cannon. This file only decides which scene is running: the title (title.c), the game (play.c), a pause, or the game
 // over screen, and passes the buttons and the drawing on to it.
 //
-//   title -> playing -> paused -> playing ... -> game over -> title
+//   title -> playing -> paused -> playing ... -> game over -> title   (and "reset the game?" from playing or paused)
 //
 //   SET   on the title: start.  In the game: pause.  Paused: resume.  Game over: back to the title.
-//   RST   back to the title, from anywhere.
+//   RST   in a game (playing or paused): asks to confirm (it shows the score). RST again resets, SET goes back to the game.
+//         On the title and the game over screen: back to the title.
 //
 // The picture is drawn a strip at a time, and only the strips and tiles that changed are sent to the screen: see dirty.h.
 
@@ -19,8 +20,9 @@
 #include "play.h"
 #include "title.h"
 
-enum { SC_TITLE, SC_PLAY, SC_PAUSE, SC_OVER };
+enum { SC_TITLE, SC_PLAY, SC_PAUSE, SC_OVER, SC_CONFIRM };
 static int scene;
+static int before_confirm; // the scene RST interrupted: playing or paused
 static uint64_t last_us, acc_us;
 #define STEP_US (1000000 / 30) // the game moves in 1/30 s steps, whatever the frame rate
 
@@ -44,7 +46,12 @@ static void enter(int s) {
 
 void game_update(uint8_t held, uint8_t pressed) {
     if (pressed & JOY_RESET) {
-        game_init();
+        if (scene == SC_PLAY || scene == SC_PAUSE) { // a game is going: ask first, showing the score
+            before_confirm = scene;
+            enter(SC_CONFIRM);
+        } else { // on the title, the game over screen, or RST again on the question: reset
+            game_init();
+        }
         return;
     }
     switch (scene) {
@@ -80,6 +87,13 @@ void game_update(uint8_t held, uint8_t pressed) {
         }
         break;
 
+    case SC_CONFIRM:
+        if (pressed & JOY_SET) { // back to the game, as it was
+            last_us = time_us_64();
+            enter(before_confirm);
+        }
+        break;
+
     case SC_OVER:
         if (pressed & JOY_SET) game_init();
         break;
@@ -96,6 +110,14 @@ void game_draw(uint16_t *buf, int y0, int rows) {
         gfx_shade(0, 34, GAME_W, GAME_H - 34);
         gfx_bitmap((GAME_W - TEXT_PAUSED_W) / 2, 90, text_paused, TEXT_PAUSED_W, TEXT_PAUSED_H, COL_WHITE);
         gfx_text_centred(200, "Set to resume", COL_GOLD, &gothic_medium);
+    } else if (scene == SC_CONFIRM) {
+        char line[32];
+        gfx_shade(0, 34, GAME_W, GAME_H - 34);
+        gfx_text_centred(52, "Reset the game", COL_WHITE, &gothic_large);
+        snprintf(line, sizeof line, "Score %d", play_score());
+        gfx_text_centred(132, line, COL_GOLD, &gothic_large);
+        gfx_text_centred(206, "RST again to reset", COL_RED, &gothic_medium);
+        gfx_text_centred(250, "Set to go back to the game", COL_WHITE, &gothic_small);
     } else if (scene == SC_OVER) {
         char line[32];
         gfx_shade(0, 34, GAME_W, GAME_H - 34);
