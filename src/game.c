@@ -10,12 +10,10 @@
 //   Defeated: MID tries the level again (score is kept).
 //   Victory:  MID plays again.
 //
-// Weapons: each level unlocks one more. Khanda sword (level 1), Dhanush bow (level 2, arrows
-// run out, so the demons drop more), Gada mace (level 3, slow but strong), Trishul spear
-// (level 4, long reach).
-//
-// The art is not made yet, so everything is drawn with coloured rectangles and simple shapes.
-// Art goes in later: see the notes at the bottom of this file.
+// Weapons: each level unlocks one more, and each one is a kind of fire from lib/pixelfx. Khanda
+// sword (level 1, breathes a blast of fire), Dhanush bow (level 2, fireball arrows that run out,
+// so the demons drop more), Gada mace (level 3, slow but strong, a fire tornado), Trishul spear
+// (level 4, a long jet of flame).
 
 #include "game.h"
 
