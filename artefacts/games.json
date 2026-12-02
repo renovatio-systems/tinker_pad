@@ -3,6 +3,26 @@
   "about": "Tinker Pad firmware. kind is 'game' or 'learning'. Images are in each game's branch (docs/game/), binaries are in this folder; chip is rp2350 (Pico 2, flash drive RP2350) or rp2040 (RP2040 stick, flash drive RPI-RP2).",
   "games": [
     {
+      "id": "veera",
+      "name": "Veera: Demon Realm",
+      "kind": "game",
+      "version": "1.0",
+      "description": "Veera runs through four levels of Indian temples under a night sky and burns down demons with a fire weapon from each level, up to the three-headed Mahasura.",
+      "branch": "veera",
+      "commit": "71b7772",
+      "images": {
+        "title": "docs/game/title.png",
+        "gameplay": "docs/game/gameplay.png"
+      },
+      "binaries": {
+        "rp2350": {
+          "file": "veera_rp2350.uf2",
+          "size": 1337344,
+          "sha256": "cb9258c5ba227d60fed5b2300e10ae7fd583347edff2501fb9a7e9649e8e8213"
+        }
+      }
+    },
+    {
       "id": "candy_cannon",
       "name": "Candy Cannon",
       "kind": "game",
