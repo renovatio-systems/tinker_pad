@@ -2,6 +2,11 @@
 
 An arcade game where a jaguar smashes up a sports car with a hammer, sells the wreck, and does a little dance. Everything is paid in WRECK$, which you earn by wrecking, and you spend it in the shop on cars, hammers, a bear and backdrops.
 
+<p align="center">
+  <img src="docs/game/title.png" alt="Title screen" width="48%">
+  <img src="docs/game/gameplay.png" alt="Gameplay" width="48%">
+</p>
+
 ## Hardware
 
 Tinker Pad is an RP2040 or RP2350 USB stick with a 3.5" ILI9488 display (480 × 320, landscape), a 5-way joystick (UP, DOWN, LEFT, RIGHT and MID) and two buttons, SET and RST. There is no sound hardware and no operating system, and the code is C with the Raspberry Pi Pico SDK. The wiring, the pinout and photos of the board are in [docs/hardware.md](docs/hardware.md).
