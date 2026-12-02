@@ -3,10 +3,10 @@
 // the screen. Level 4 ends with the Mahasura boss.
 //
 // Controls
-//   Title:    MID starts.
+//   Title:    SET starts.
 //   Playing:  LEFT / RIGHT run, UP jumps, DOWN rolls (dodges, with a short shield),
 //             MID attacks with the weapon in hand, SET switches weapon.
-//             RST restarts from the title.
+//             RST asks to confirm, then restarts from the title (RST again resets, SET goes back).
 //   Defeated: MID tries the level again (score is kept).
 //   Victory:  MID plays again.
 //
@@ -44,8 +44,8 @@
 #define GRAVITY     1
 #define MAX_FALL    12
 #define JUMP_V      (-15)
-#define HEARTS_MAX  5
-#define HURT_TICKS  40                  // safe for a moment after each hit
+#define HEARTS_MAX  7
+#define HURT_TICKS  60                  // safe for a moment after each hit
 #define BANNER_TICKS 90
 #define ARROWS_START 12
 #define ARROWS_KILL  4                  // arrows a kill drops
@@ -77,14 +77,12 @@
 #define COL_BAT    RGB565(100, 50, 150)
 #define COL_BOSS   RGB565(150, 30, 90)
 #define COL_EYE    RGB565(255, 60, 40)
-#define COL_HPBAR  RGB565(230, 60, 40)
-#define COL_HPBACK RGB565(40, 20, 20)
 #define COL_ARROW  RGB565(230, 200, 120)
 #define COL_FIREBALL RGB565(255, 140, 30)
 
 // ---- Types -----------------------------------------------------------------
 
-typedef enum { ST_TITLE, ST_PLAY, ST_BANNER, ST_DEAD, ST_WIN } state_t;
+typedef enum { ST_TITLE, ST_PLAY, ST_BANNER, ST_DEAD, ST_WIN, ST_CONFIRM } state_t;
 typedef enum { EN_IMP, EN_BRUTE, EN_BAT, EN_BOSS } ekind_t;
 typedef enum { WP_KHANDA, WP_DHANUSH, WP_GADA, WP_TRISHUL } weapon_t;
 typedef enum { SH_ARROW, SH_FIREBALL, SH_BREATH } shot_kind_t;
@@ -662,6 +660,7 @@ static void update_play(uint8_t held, uint8_t pressed) {
 void game_update(uint8_t held, uint8_t pressed) {
     ticks++;
     if (pressed & JOY_RESET) {
+        if (state == ST_PLAY) { state = ST_CONFIRM; return; }   // ask first: RST again resets, SET goes back
         game_init();
         return;
     }
@@ -678,13 +677,16 @@ void game_update(uint8_t held, uint8_t pressed) {
     fx_want(FX_BOLT, shooting);
     switch (state) {
     case ST_TITLE:
-        if (pressed & JOY_MID) {
+        if (pressed & JOY_SET) {
             score = 0;
             start_level(1);
         }
         break;
     case ST_PLAY:
         update_play(held, pressed);
+        break;
+    case ST_CONFIRM:
+        if (pressed & JOY_SET) state = ST_PLAY;
         break;
     case ST_BANNER:
         if (--banner_timer <= 0) start_level(level + 1);
@@ -763,11 +765,6 @@ static void draw_enemy(const enemy_t *e) {
     case EN_BAT:   spr(va_bat_spirit, VA_BAT_SPIRIT_W, VA_BAT_SPIRIT_H, sx - 9, e->y - 33, 60, 60, 0); break;
     case EN_BOSS:  spr(va_mahasura, VA_MAHASURA_W, VA_MAHASURA_H, sx - 30, e->y - 45, 180, 180, e->dir < 0); break;
     }
-    // Health bar above the head.
-    int bw = e->kind == EN_BOSS ? 120 : 36;
-    int bx = sx + (e->w - bw) / 2, by = e->y - 8;
-    fill(bx - 1, by - 1, bw + 2, 5, COL_HPBACK);
-    fill(bx, by, bw * e->hp / e->maxhp, 3, COL_HPBAR);
 }
 
 static void draw_enemies(void) {
@@ -785,12 +782,20 @@ static void draw_shots(void) {
     }
 }
 
+// A solid heart in one colour, 18 x 16 pixels: a 9 x 8 picture drawn double size.
+static void heart(int x, int y, uint16_t c) {
+    static const uint16_t rows[8] = {0x0C6, 0x1EF, 0x1FF, 0x1FF, 0x0FE, 0x07C, 0x038, 0x010};   // bit 8 is the left column
+    for (int r = 0; r < 8; r++)
+        for (int k = 0; k < 9; k++)
+            if (rows[r] >> (8 - k) & 1) fill(x + k * 2, y + r * 2, 2, 2, c);
+}
+
 static void draw_hud(void) {
     char buf[40];
     fill(0, 0, GAME_W, HUD_H, COL_HUD);
-    // Hearts, a red square each: lost ones are dark.
+    // Hearts, solid red: lost ones are dark.
     for (int i = 0; i < HEARTS_MAX; i++)
-        fill(8 + i * 24, 4, 18, 16, i < hearts ? COL_RED : COL_HEART_OFF);
+        heart(8 + i * 24, 4, i < hearts ? COL_RED : COL_HEART_OFF);
     // The weapon and the arrows, on the right.
     static const char *wname[N_WEAPONS] = {"KHANDA", "DHANUSH", "GADA", "TRISHUL"};
     text_right(472, 7, wname[weapon], COL_TEXT, 2);
@@ -807,11 +812,10 @@ static void draw_hud(void) {
 
 static void draw_title(void) {
     spr(va_story_picture, VA_STORY_PICTURE_W, VA_STORY_PICTURE_H, 0, 0, 480, 320, 0);
-    fill(0, 238, GAME_W, 82, COL_BLACK);               // everything sits below the hero's face
-    text_centred(242, "VEERA  DEMON REALM", COL_GOLD, 3);
-    if ((ticks / 15) & 1) text_centred(268, "MID TO START", COL_TEXT, 2);
-    text_centred(292, "LEFT RIGHT RUN  UP JUMP  DOWN ROLL", COL_DIM, 1);
-    text_centred(305, "MID ATTACK  SET WEAPON", COL_DIM, 1);
+    fill(0, 236, GAME_W, 84, COL_BLACK);               // everything sits below the hero's face
+    text_centred(240, "VEERA", COL_GOLD, 3);
+    text_centred(265, "DEMON REALM", COL_GOLD, 3);
+    if ((ticks / 15) & 1) text_centred(296, "SET TO START", COL_TEXT, 2);
 }
 
 static void draw_victory(void) {
@@ -851,6 +855,16 @@ void game_draw(uint16_t *buf, int y0, int rows) {
         frame(60, 120, 360, 80, 2, COL_RED);
         text_centred(136, "DEFEATED", COL_RED, 3);
         text_centred(172, "MID TRY AGAIN", COL_GOLD, 2);
+    }
+    if (state == ST_CONFIRM) {
+        char tmp[32];
+        fill(60, 100, 360, 120, COL_BLACK);
+        frame(60, 100, 360, 120, 2, COL_RED);
+        text_centred(112, "RESET THE GAME", COL_RED, 3);
+        snprintf(tmp, sizeof tmp, "SCORE %d", score);
+        text_centred(144, tmp, COL_GOLD, 3);
+        text_centred(180, "RST AGAIN TO RESET", COL_TEXT, 1);
+        text_centred(196, "SET TO GO BACK", COL_TEXT, 1);
     }
     if (state == ST_BANNER) {
         char tmp[32];

@@ -13,7 +13,7 @@ Tinker Pad is an RP2040 or RP2350 USB stick with a 3.5" ILI9488 display (480 × 
 
 ## The game
 
-Run, jump and roll through each level and burn down the demons before they get to you. You start with five hearts and every hit costs one or two, so the demons are tough and you will want to keep your distance. Kills score points, and the bow's arrows run out, so the demons drop more when they die. Clearing a level shows a banner and moves on to the next; losing all your hearts lets you try the level again with your score kept.
+Run, jump and roll through each level and burn down the demons before they get to you. You start with seven hearts and every hit costs one or two, so the demons are tough and you will want to keep your distance. Kills score points, and the bow's arrows run out, so the demons drop more when they die. Clearing a level shows a banner and moves on to the next; losing all your hearts lets you try the level again with your score kept.
 
 ## Weapons
 
@@ -31,7 +31,7 @@ Each level unlocks one more weapon, and the newest one is in your hand when a le
 - **Imps** are small and fast, and run at Veera and claw at close range.
 - **Brutes** are huge and slow, and wind up a club before they slam.
 - **Bat spirits** hover, then swoop down and fly back up.
-- **Mahasura** walks at Veera, dashes, and throws fireballs, and has a health bar of his own.
+- **Mahasura** walks at Veera, dashes, and throws fireballs.
 
 ## Levels
 
@@ -46,7 +46,7 @@ There is one platform in view at a time, and they are long enough to land on and
 
 | Button | Action |
 |---|---|
-| MID (title) | Start |
+| SET (title) | Start |
 | LEFT / RIGHT | Run |
 | UP | Jump |
 | DOWN | Roll (dodges, with a short shield) |
@@ -54,7 +54,8 @@ There is one platform in view at a time, and they are long enough to land on and
 | SET | Switch weapon |
 | MID (defeated) | Try the level again |
 | MID (victory) | Play again |
-| RST | Back to the title |
+| RST (playing) | Asks you to confirm a reset, showing your score: RST again resets to the title, SET goes back to the game |
+| RST (anywhere else) | Back to the title |
 
 Hold MID while you power the board on to run the display test.
 
