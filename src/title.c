@@ -3,7 +3,7 @@
 // The 320 x 200 xmas93 picture is stretched to the 480 x 320 screen. The background and every sprite are bytes that index a 256-colour palette
 // (0 is transparent in a sprite); title_draw() turns one 8-row strip at a time into RGB565, the background first and then the sprites in the
 // order they were made, so a later sprite is drawn over an earlier one. The scene order and timing follow the original's main.c, with Santa and
-// the reindeer drawn twice as big, and the game's name, in solid red, in place of the original "Merry Christmas" lettering.
+// the reindeer drawn twice as big, and the game's name, in solid red, under "Merry Christmas" (both in a blackletter face).
 
 #include "title.h"
 #include "title_name.h"
@@ -52,10 +52,9 @@ static void sprite_set(int i, const xa_picture_t *pic, int k) {
 }
 
 // ---- The name -------------------------------------------------------------------------------------
-// The name is two blackletter bitmaps (title_name.h): "Santa's Candy Cane" and "RAMPAGE!".
-#define NAME3_Y 20  // "Merry Christmas", big, on top
-#define NAME1_Y 90  // then the name: "Santa's Candy Cane"
-#define NAME2_Y 126 // and "RAMPAGE!"
+// The lettering is two blackletter bitmaps (title_name.h): "Merry Christmas" and the game's name, "Candy Cannon".
+#define MERRY_Y 22  // "Merry Christmas", big, on top
+#define NAME_Y 98   // then the name
 #define PROMPT "Press Set"
 #define PROMPT_Y 250
 
@@ -169,7 +168,7 @@ void title_update(void) {
         acc_us -= STEP_US;
         step();
     }
-    if (name_shown != before) dirty_mark(0, NAME3_Y - 4, GAME_W - 1, NAME2_Y + NAME_LINE2_H + 4);
+    if (name_shown != before) dirty_mark(0, MERRY_Y - 4, GAME_W - 1, NAME_Y + TITLE_NAME_H + 4);
 
     // the prompt blinks once the name is up
     int on = name_shown == 2 && ((now / 500000) & 1);
@@ -223,9 +222,8 @@ void title_draw(uint16_t *buf, int y0, int rows) {
     }
     if (name_shown) { // the game's name, centred on two lines: a dark red flash first, then solid red
         uint16_t c = name_shown == 1 ? COL_DKRED : COL_RED;
-        gfx_bitmap((GAME_W - NAME_LINE1_W) / 2, NAME1_Y, name_line1, NAME_LINE1_W, NAME_LINE1_H, c);
-        gfx_bitmap((GAME_W - NAME_LINE2_W) / 2, NAME2_Y, name_line2, NAME_LINE2_W, NAME_LINE2_H, c);
-        gfx_bitmap((GAME_W - NAME_LINE3_W) / 2, NAME3_Y, name_line3, NAME_LINE3_W, NAME_LINE3_H, name_shown == 1 ? COL_DKRED : COL_WHITE);
+        gfx_bitmap((GAME_W - TITLE_NAME_W) / 2, NAME_Y, title_name, TITLE_NAME_W, TITLE_NAME_H, c);
+        gfx_bitmap((GAME_W - TITLE_MERRY_W) / 2, MERRY_Y, title_merry, TITLE_MERRY_W, TITLE_MERRY_H, name_shown == 1 ? COL_DKRED : COL_WHITE);
     }
     if (prompt_on) gfx_text_centred(PROMPT_Y, PROMPT, COL_WHITE, &gothic_small);
 }

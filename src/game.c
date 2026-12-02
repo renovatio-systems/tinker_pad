@@ -1,4 +1,4 @@
-// Santa's Candy Cane Rampage. This file only decides which scene is running: the title (title.c), the game (play.c), a pause, or the game
+// Candy Cannon. This file only decides which scene is running: the title (title.c), the game (play.c), a pause, or the game
 // over screen, and passes the buttons and the drawing on to it.
 //
 //   title -> playing -> paused -> playing ... -> game over -> title

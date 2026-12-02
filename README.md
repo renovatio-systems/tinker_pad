@@ -1,4 +1,4 @@
-# Santa's Candy Cane Rampage
+# Candy Cannon
 
 A silly Christmas action game for the Tinker Pad. Santa rides a motorbike along a snowy road that scrolls from right to left and throws fireballs at the zombie elves that shamble in from the right, while braziers and campfires roll past in the snow. The title scene is a port of [xmas93](https://github.com/RobertSundling/xmas93), a Christmas animation Robert Sundling made on Christmas Eve 1993 for MS-DOS, and all the text is in a gothic blackletter face.
 
