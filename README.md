@@ -2,6 +2,11 @@
 
 A silly Christmas action game for the Tinker Pad. Santa rides a motorbike along a snowy road that scrolls from right to left and throws fireballs at the zombie elves that shamble in from the right, while braziers and campfires roll past in the snow. The title scene is a port of [xmas93](https://github.com/RobertSundling/xmas93), a Christmas animation Robert Sundling made on Christmas Eve 1993 for MS-DOS, and all the text is in a gothic blackletter face.
 
+<p align="center">
+  <img src="docs/game/title.png" alt="Title screen" width="48%">
+  <img src="docs/game/gameplay.png" alt="Gameplay" width="48%">
+</p>
+
 ## Hardware
 
 Tinker Pad is an RP2040 or RP2350 USB stick with a 3.5" ILI9488 display (480 × 320, landscape), a 5-way joystick (UP, DOWN, LEFT, RIGHT and MID) and two buttons, SET and RST. There is no sound hardware and no operating system, and the code is C with the Raspberry Pi Pico SDK. The wiring, the pinout and photos of the board are in [docs/hardware.md](docs/hardware.md).
