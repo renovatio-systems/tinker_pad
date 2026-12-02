@@ -1,9 +1,13 @@
 #!/usr/bin/env bash
 # Flash a prebuilt Tinker Pad game onto the board.
 #
-#   ./flash.sh               list the games in this folder
-#   ./flash.sh doom_fire     flash doom_fire.uf2
-#   ./flash.sh some/file.uf2 flash any .uf2 file
+#   ./flash.sh                 list the games in games.json
+#   ./flash.sh candy_cannon    flash the candy_cannon build that fits the connected board
+#   ./flash.sh some/file.uf2   flash any .uf2 file
+#
+# Every game has two builds in this folder: <game>_rp2350.uf2 (Pico 2, the drive is called RP2350) and
+# <game>_rp2040.uf2 (the RP2040 stick, the drive is called RPI-RP2). The script picks the one that
+# matches the board.
 #
 # If a game is running, the board is rebooted into flash mode with the 1200-baud trick. If it is
 # already in flash mode (BOOT held while plugging in), the script just copies the file.
@@ -23,13 +27,17 @@ WAIT="${WAIT:-20}"
 say() { printf '==> %s\n' "$*"; }
 die() { printf 'error: %s\n' "$*" >&2; exit 1; }
 
+# games.json has one key to a line, so the list can be read with awk.
 list() {
     echo "Games in $HERE:"
-    local f
-    for f in "$HERE"/*.uf2; do
-        [ -e "$f" ] || die "no .uf2 files in $HERE"
-        printf '  %-16s %s\n' "$(basename "$f" .uf2)" "$(grep -E "^$(basename "$f" .uf2) " "$HERE/manifest.txt" 2>/dev/null | cut -d' ' -f2- || true)"
-    done
+    [ -f "$HERE/games.json" ] || die "no games.json in $HERE"
+    awk -F'"' '
+        /^      "id":/          { id = $4 }
+        /^      "name":/        { name = $4 }
+        /^      "kind":/        { kind = $4 }
+        /^      "version":/     { ver = $4 }
+        /^      "description":/ { printf "  %-16s %-16s %-9s v%s\n    %s\n", id, name, kind, ver, $4 }
+    ' "$HERE/games.json"
     echo
     echo "Usage: $0 <game>"
 }
@@ -37,7 +45,9 @@ list() {
 [ $# -ge 1 ] || { list; exit 0; }
 case "$1" in -h|--help|help) list; exit 0 ;; esac
 
-if [ -f "$1" ]; then UF2="$1"; elif [ -f "$HERE/$1.uf2" ]; then UF2="$HERE/$1.uf2"; else
+GAME=""
+UF2=""
+if [ -f "$1" ]; then UF2="$1"; elif [ -f "$HERE/$1_rp2350.uf2" ] || [ -f "$HERE/$1_rp2040.uf2" ]; then GAME="$1"; else
     list >&2; die "no such game: $1"
 fi
 
@@ -74,6 +84,12 @@ if [ -z "$DRIVE" ]; then
     done
 fi
 [ -n "$DRIVE" ] || die "the RP2350 / RPI-RP2 drive did not appear. Hold BOOT while plugging the board in, then run this again."
+
+if [ -n "$GAME" ]; then # pick the build for the chip on the board
+    case "$DRIVE" in *RPI-RP2*) CHIP=rp2040 ;; *) CHIP=rp2350 ;; esac
+    UF2="$HERE/${GAME}_${CHIP}.uf2"
+    [ -f "$UF2" ] || die "there is no $CHIP build of $GAME in $HERE"
+fi
 
 say "copying $(basename "$UF2") ($(stat -c %s "$UF2") bytes) to $DRIVE"
 cp "$UF2" "$DRIVE"/
