@@ -290,7 +290,6 @@ static void flame_burn(void) {
 }
 
 static void update_shots(void) {
-    uint16_t claimed = 0; // the elves a wisp is already after, so two wisps do not chase the same one
     for (int i = 0; i < MAX_SHOTS; i++) {
         shot_t *s = &shots[i];
         if (!s->on) continue;
@@ -305,29 +304,11 @@ static void update_shots(void) {
                 }
             }
             if (s->x > GAME_W + 30) s->on = 0;
-        } else { // the wisp steers for the nearest elf that is still ahead of it
-            int best = -1;
-            float bd = 1e9f;
-            for (int k = 0; k < MAX_ELVES; k++) {
-                const elf_t *e = &elves[k];
-                if (!e->alive || e->dying || (claimed & (1u << k)) || e->x > GAME_W || e->x + ELF_W * ART < s->x - 10) continue;
-                float d = e->x - s->x;
-                if (d < bd) { bd = d; best = k; }
-            }
-            if (best >= 0) {
-                claimed |= (uint16_t)(1u << best);
-                float want = ((float)elf_cy(&elves[best]) - s->y) * 0.22f;
-                s->vy += (want - s->vy) * 0.35f;
-            } else {
-                s->vy *= 0.9f;
-            }
+        } else { // the wisp flies straight down its lane and stops at the first elf it meets
             s->x += WISP_SPEED;
-            s->y += s->vy;
-            if (s->y < ROAD_TOP + 10) s->y = ROAD_TOP + 10;
-            if (s->y > ROAD_BOTTOM - 10) s->y = ROAD_BOTTOM - 10;
             for (int k = 0; k < MAX_ELVES; k++) {
                 elf_t *e = &elves[k];
-                if (!e->alive || e->dying) continue;
+                if (!e->alive || e->dying || e->lane != s->lane) continue;
                 if (fabsf(s->x - elf_cx(e)) < ELF_W * ART / 2 + 8 && fabsf(s->y - elf_cy(e)) < ELF_H * ART / 2 + 6) {
                     s->on = 0;
                     burst(s->x, s->y);

@@ -9,7 +9,7 @@ const house_t houses[HOUSES] = {
     [HOUSE_SUMACH] = {"Sumach", "green", "Tornado streak", {"A green streak runs the whole lane", "and burns every elf it passes"}, RGB565(70, 200, 90), RGB565(24, 100, 44)},
     [HOUSE_WHITELEAF] = {"Whiteleaf", "yellow", "Flamethrower", {"Hold Mid for a short jet that burns", "everything in front. It overheats"}, RGB565(250, 210, 50), RGB565(140, 110, 16)},
     [HOUSE_KIMBLE] = {"Kimble", "red", "Fireball", {"A fast fireball down your lane.", "Quick, simple, and sure"}, RGB565(230, 50, 50), RGB565(120, 16, 24)},
-    [HOUSE_CHEQUERS] = {"Chequers", "blue", "Spirit wisp", {"A blue wisp that hunts the nearest", "elf in any lane. Never misses"}, RGB565(80, 150, 255), RGB565(24, 60, 140)},
+    [HOUSE_CHEQUERS] = {"Chequers", "blue", "Spirit wisp", {"A blue wisp flies down your lane", "and stops at the first elf it hits"}, RGB565(80, 150, 255), RGB565(24, 60, 140)},
 };
 
 #define CARD_W 108

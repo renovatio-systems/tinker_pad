@@ -26,7 +26,7 @@ Every hit does one point of damage, so the gift-box-helmet elves need two hits a
 | Sumach (green) | Tornado streak | Press MID: a green streak runs the whole lane and burns every elf it passes once. About 1.2 s to reload, shown by the meter on the scoreboard. |
 | Whiteleaf (yellow) | Flamethrower | Hold MID: a short jet burns everything in front of you. After 2.5 s it overheats and must cool all the way down; the meter shows the heat. |
 | Kimble (red) | Fireball | Press MID: a fast fireball down your lane, about 0.3 s between throws. Quick and simple. |
-| Chequers (blue) | Spirit wisp | Press MID: a blue wisp that hunts the nearest elf in any lane, about 0.5 s between wisps. |
+| Chequers (blue) | Spirit wisp | Press MID: a blue wisp flies straight down your lane and stops at the first elf it hits, about 0.5 s between wisps. |
 
 ## Heroes
 
