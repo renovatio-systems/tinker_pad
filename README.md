@@ -30,7 +30,7 @@ Every hit does one point of damage, so the gift-box-helmet elves need two hits a
 
 ## Heroes
 
-Santa rides his candy-cannon Harley Davidson. The three teachers are Mr McLeod in a tank, Ms Stokes on a horse and Miss T on a Royal Enfield. The hero is only a different picture, and where the weapon leaves from: the hit area, speed and damage are the same.
+Santa rides his candy-cannon Harley Davidson. The five teachers are Mr McLeod in a tank, Ms Stokes on a horse, Miss T on a Royal Enfield, Mrs Marlow on skis and Mr Neathercott on an elephant. The hero is only a different picture, and where the weapon leaves from: the hit area, speed and damage are the same. On the hero menu LEFT and RIGHT move along a row and UP and DOWN change row.
 
 ## Levels
 
@@ -45,7 +45,7 @@ The elves are walkers (slow), runners (fast, orange hats) and gift-box-helmet el
 | Button | Action |
 |---|---|
 | SET (title) | Go to the house menu |
-| LEFT / RIGHT (house and hero menus) | Choose |
+| LEFT / RIGHT (house menu), any direction (hero menu) | Choose |
 | SET or MID (menus and story) | Pick, or go on to the next scene |
 | UP / DOWN | Move between the three road lanes |
 | LEFT / RIGHT (playing) | Slow down / speed up (the road scrolls slower or faster) |
@@ -63,7 +63,7 @@ The numbers that set the difficulty are `#define`s at the top of `src/play.c`: h
 
 ## How it is built
 
-The story scenes are four 480 x 320 pictures with 32 colours each, kept in flash as palette images, and the teachers are 84 x 54 pictures cut from larger artwork. The game draws a strip of 8 rows at a time and only sends the 16-pixel tiles that changed, so it runs at 30 frames a second without a frame buffer. The second processor core draws the fire effects in the background. It builds for the RP2350 (Pico 2) and the RP2040; the fires are slower on the RP2040, which has no floating point hardware, but the game itself is not.
+The story scenes are four 480 x 320 pictures with 32 colours each, kept in flash as palette images, and the heroes are 84 x 54 pictures cut from larger artwork. The game draws a strip of 8 rows at a time and only sends the 16-pixel tiles that changed, so it runs at 30 frames a second without a frame buffer. The second processor core draws the fire effects in the background. It builds for the RP2350 (Pico 2) and the RP2040; the fires are slower on the RP2040, which has no floating point hardware, but the game itself is not.
 
 ## Credits
 
