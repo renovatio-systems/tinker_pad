@@ -11,6 +11,8 @@
 #include "fires.h"
 #include "game.h"
 #include "gfx.h"
+#include "hero.h"
+#include "house.h"
 #include "pico/stdlib.h"
 #include "sprites.h"
 
@@ -25,12 +27,26 @@
 #define SPEED_MAX        9.0f
 #define SPEED_STEP       0.12f  // how fast LEFT / RIGHT change it, a frame
 
-#define SWING_FRAMES     9      // 0.3 s from the start of one fireball to the next
+#define WIN_SCORE        500    // reach this score...
+#define WIN_TIME_S       180    // ...within this many seconds and the Griffin is rescued
+
+#define SWING_FRAMES     9      // 0.3 s from the start of one fireball to the next (Kimble)
 #define FB_REACH       78     // pixels in front of the bike
 #define FB_REACH_BIG   128
 #define COCOA_FRAMES     150    // the bigger fireballs last 5 s
 #define FB_SCALE         2.0f   // how big the fireball is drawn, as a multiple of its picture
 #define FB_SCALE_BIG     1.8f   // with the cocoa the fireballs are the same size, there are just three of them
+// The other houses' weapons
+#define FT_REACH         120    // Whiteleaf's flamethrower: how far in front of the bike it burns,
+#define FT_SCALE         0.85f  // how big its picture is drawn,
+#define FT_TICK          8      // and how often (in frames) it burns what it touches
+#define HEAT_MAX         75     // it overheats after this many frames of holding Mid (2.5 s), and then has to cool all the way down
+#define STREAK_RELOAD    36     // Sumach's tornado streak: frames before the next one (1.2 s)
+#define STREAK_SPEED     16     // pixels a frame
+#define STREAK_SCALE     0.9f
+#define WISP_COOL        15     // Chequers' wisp: frames between wisps (0.5 s)
+#define WISP_SPEED       9.5f
+#define WISP_SCALE       1.3f
 #define SHAKE_FRAMES     5      // the screen shake and the red flash when a heart is lost (the whole world is redrawn for these, so keep
 #define FLASH_FRAMES     6      // them short or the frame rate dips)
 
@@ -56,21 +72,28 @@
 #define LANE_FEET(l) (ROAD_TOP + LANE_H * (l) + LANE_H - 6) // the row feet and wheels sit on, in lane l
 #define ROAD_BOTTOM (ROAD_TOP + LANE_H * LANES)
 #define SANTA_X 36
-#define FB_START_X 88 // where the fireball leaves the bike, from its left edge (the front of the bike is 84)
-#define FB_UP 26      // ...and how far above the lane's feet its head flies
+#define FB_START_X (heroes[hero].muzzle_x) // where the weapon leaves the hero, from the left edge (the front of the bike is 84)
+#define FB_UP (heroes[hero].muzzle_up)     // ...and how far above the lane's feet its head flies
 #define SANTA_FRONT (SANTA_X + SANTA_W * ART) // where the front wheel ends
 #define HUD_H 34
+#define TIMER_X 126 // the scoreboard: hearts, then the time left, then the meter
+#define METER_X 190
+#define METER_W 80
 #define DASH 28 // a lane mark is this long, and this far apart
 
-typedef struct { float x; int lane; uint8_t kind, hp, alive, frame, dying; float own, vx, vy, dy; uint8_t hit_swing; } elf_t;
+typedef struct { float x; int lane; uint8_t kind, hp, alive, frame, dying; float own, vx, vy, dy; uint8_t hit_swing, burn; } elf_t;
+typedef struct { float x, y, vy; int lane; uint8_t on; uint16_t hit; } shot_t; // a tornado streak or a wisp; hit: the elves it has already burnt (a bit each)
 typedef struct { float x; int lane; uint8_t kind, on; } pickup_t;
 typedef struct { float x, y, vx, vy; uint8_t life, age, kind; } mote_t; // snow and peppermint
 typedef struct { float x, y, vy, drift; } flake_t;
 
 #define MAX_ELVES 10
+#define MAX_SHOTS 8
 #define MAX_MOTES 56
 #define N_FLAKES 12
 static elf_t elves[MAX_ELVES];
+static shot_t shots[MAX_SHOTS];
+static int hero, house, heat, overheated, reload, flame_on, won;
 static pickup_t pickup;
 static mote_t motes[MAX_MOTES];
 static flake_t flakes[N_FLAKES];
@@ -99,9 +122,14 @@ static float difficulty(void) {
     return d > 1 ? 1 : d;
 }
 
-void play_init(void) {
+void play_init(int h, int hr) {
+    house = h;
+    hero = hr;
     fires_init(FIRE_FEET);
+    weapon_select(house);
     memset(elves, 0, sizeof elves);
+    memset(shots, 0, sizeof shots);
+    heat = overheated = reload = flame_on = won = 0;
     memset(&pickup, 0, sizeof pickup);
     memset(motes, 0, sizeof motes);
     lane = lane_target = 1;
@@ -133,6 +161,9 @@ void play_init(void) {
 
 int play_score(void) { return score; }
 int play_best(void) { return best_score; }
+int play_seconds(void) { return frames / 30; }
+int play_seconds_left(void) { int t = WIN_TIME_S - frames / 30; return t < 0 ? 0 : t; }
+int play_goal(void) { return WIN_SCORE; }
 void play_mark_all(void) { dirty_all(); }
 
 // ---- Spawning ------------------------------------------------------------------------------------------
@@ -195,7 +226,19 @@ static void kill_elf(elf_t *e) {
     if (combo_t < COMBO_FRAMES) combo = combo < COMBO_MAX ? combo + 1 : COMBO_MAX; else combo = 1;
     combo_t = 0;
     score += SCORE_PER_ELF * combo;
+    if (score >= WIN_SCORE) won = 1;
     burst(e->x + ELF_W * ART / 2, (float)LANE_FEET(e->lane) - ELF_H * ART / 2);
+}
+
+// An elf takes one hit: a helmet takes the first knock, anything else goes down.
+static void hurt_elf(elf_t *e) {
+    if (e->hp > 1) {
+        e->hp--;
+        e->x += 16;
+        burst(e->x + 10, (float)LANE_FEET(e->lane) - ELF_H * ART);
+    } else {
+        kill_elf(e);
+    }
 }
 
 static void swing_hits(void) {
@@ -207,13 +250,146 @@ static void swing_hits(void) {
         if (!in_lane) continue;
         if (e->x + ELF_W * ART < SANTA_FRONT - 10 || e->x > SANTA_FRONT + reach) continue;
         e->hit_swing = (uint8_t)swing_id;
-        if (e->hp > 1) { // the helmet takes the first knock
-            e->hp--;
-            e->x += 16;
-            burst(e->x + 10, (float)LANE_FEET(e->lane) - ELF_H * ART);
-        } else {
-            kill_elf(e);
+        hurt_elf(e);
+    }
+}
+
+// ---- The weapons of the other houses --------------------------------------------------------------------
+static int elf_cx(const elf_t *e) { return (int)e->x + ELF_W * ART / 2; }
+static int elf_cy(const elf_t *e) { return elf_y(e) + ELF_H * ART / 2; }
+
+static void first_last_lane(int *first, int *last) { // the lanes a shot goes into: Santa's, or all three with the cocoa
+    *first = big_t > 0 ? 0 : lane;
+    *last = big_t > 0 ? LANES - 1 : lane;
+}
+
+static void launch(int l, float vy) {
+    for (int i = 0; i < MAX_SHOTS; i++)
+        if (!shots[i].on) {
+            shots[i] = (shot_t){(float)(SANTA_X + FB_START_X), (float)(LANE_FEET(l) - FB_UP), vy, l, 1, 0};
+            return;
         }
+}
+
+// Where the flamethrower's nozzle is in lane l.
+static void flame_at(int l, int *x, int *y) {
+    *x = SANTA_X + FB_START_X - 4;
+    *y = LANE_FEET(l) - FB_UP + 4;
+}
+
+static void flame_burn(void) {
+    int first, last;
+    first_last_lane(&first, &last);
+    for (int i = 0; i < MAX_ELVES; i++) {
+        elf_t *e = &elves[i];
+        if (!e->alive || e->dying || e->lane < first || e->lane > last) continue;
+        if (e->x + ELF_W * ART < SANTA_FRONT - 10 || e->x > SANTA_FRONT + FT_REACH) { e->burn = 0; continue; }
+        if (e->burn) e->burn--;
+        else { e->burn = FT_TICK; hurt_elf(e); }
+    }
+}
+
+static void update_shots(void) {
+    uint16_t claimed = 0; // the elves a wisp is already after, so two wisps do not chase the same one
+    for (int i = 0; i < MAX_SHOTS; i++) {
+        shot_t *s = &shots[i];
+        if (!s->on) continue;
+        if (house == HOUSE_SUMACH) { // the streak runs the lane and burns each elf it passes once
+            s->x += STREAK_SPEED;
+            for (int k = 0; k < MAX_ELVES; k++) {
+                elf_t *e = &elves[k];
+                if (!e->alive || e->dying || e->lane != s->lane || (s->hit & (1u << k))) continue;
+                if (e->x < s->x + 24 && e->x + ELF_W * ART > s->x - 70) {
+                    s->hit |= (uint16_t)(1u << k);
+                    hurt_elf(e);
+                }
+            }
+            if (s->x > GAME_W + 30) s->on = 0;
+        } else { // the wisp steers for the nearest elf that is still ahead of it
+            int best = -1;
+            float bd = 1e9f;
+            for (int k = 0; k < MAX_ELVES; k++) {
+                const elf_t *e = &elves[k];
+                if (!e->alive || e->dying || (claimed & (1u << k)) || e->x > GAME_W || e->x + ELF_W * ART < s->x - 10) continue;
+                float d = e->x - s->x;
+                if (d < bd) { bd = d; best = k; }
+            }
+            if (best >= 0) {
+                claimed |= (uint16_t)(1u << best);
+                float want = ((float)elf_cy(&elves[best]) - s->y) * 0.22f;
+                s->vy += (want - s->vy) * 0.35f;
+            } else {
+                s->vy *= 0.9f;
+            }
+            s->x += WISP_SPEED;
+            s->y += s->vy;
+            if (s->y < ROAD_TOP + 10) s->y = ROAD_TOP + 10;
+            if (s->y > ROAD_BOTTOM - 10) s->y = ROAD_BOTTOM - 10;
+            for (int k = 0; k < MAX_ELVES; k++) {
+                elf_t *e = &elves[k];
+                if (!e->alive || e->dying) continue;
+                if (fabsf(s->x - elf_cx(e)) < ELF_W * ART / 2 + 8 && fabsf(s->y - elf_cy(e)) < ELF_H * ART / 2 + 6) {
+                    s->on = 0;
+                    burst(s->x, s->y);
+                    hurt_elf(e);
+                    break;
+                }
+            }
+            if (s->x > GAME_W + 40) s->on = 0;
+        }
+    }
+}
+
+// The weapon of the house: Mid fires it, and each house's fires differently.
+static void update_weapon(uint8_t held, uint8_t pressed) {
+    if (cooldown > 0) cooldown--;
+    if (reload > 0) reload--;
+    int first, last;
+    first_last_lane(&first, &last);
+    int any = 0;
+    switch (house) {
+    case HOUSE_KIMBLE:
+        if (swing_t >= 0) {
+            if (swing_t >= 2 && swing_t <= 6) swing_hits();
+            if (++swing_t >= SWING_FRAMES) swing_t = -1;
+        }
+        if ((pressed & JOY_MID) && cooldown == 0) {
+            swing_t = 0;
+            swing_id = (swing_id % 250) + 1;
+            cooldown = SWING_FRAMES;
+        }
+        weapon_want(swing_t >= 0);
+        break;
+    case HOUSE_WHITELEAF:
+        flame_on = (held & JOY_MID) && !overheated;
+        if (flame_on) {
+            if (++heat >= HEAT_MAX) { heat = HEAT_MAX; overheated = 1; }
+            flame_burn();
+        } else if (heat > 0) {
+            heat -= overheated ? 1 : 2;
+            if (heat < 0) heat = 0;
+        }
+        if (overheated && heat == 0) overheated = 0;
+        weapon_want(flame_on);
+        break;
+    case HOUSE_SUMACH:
+        if ((pressed & JOY_MID) && reload == 0) {
+            for (int l = first; l <= last; l++) launch(l, 0);
+            reload = STREAK_RELOAD;
+        }
+        break;
+    default: // Chequers
+        if ((pressed & JOY_MID) && cooldown == 0) {
+            if (first == last) launch(lane, 0);
+            else { launch(0, 0); launch(1, 0); launch(2, 0); }
+            cooldown = WISP_COOL;
+        }
+        break;
+    }
+    if (house == HOUSE_SUMACH || house == HOUSE_CHEQUERS) {
+        update_shots();
+        for (int i = 0; i < MAX_SHOTS; i++) any |= shots[i].on;
+        weapon_want(any);
     }
 }
 
@@ -236,18 +412,8 @@ int play_update(uint8_t held, uint8_t pressed) {
     road_off += speed;
     if (road_off >= 2 * DASH) road_off -= 2 * DASH;
 
-    // the fireball
-    if (cooldown > 0) cooldown--;
-    if (swing_t >= 0) {
-        if (swing_t >= 2 && swing_t <= 6) swing_hits();
-        if (++swing_t >= SWING_FRAMES) swing_t = -1;
-    }
-    if ((pressed & JOY_MID) && cooldown == 0) {
-        swing_t = 0;
-        swing_id = (swing_id % 250) + 1;
-        cooldown = SWING_FRAMES;
-    }
-    fireball_want(swing_t >= 0);
+    // the weapon
+    update_weapon(held, pressed);
     if (big_t > 0) big_t--;
     if (combo_t < 1000) combo_t++;
     if (combo_t >= COMBO_FRAMES) combo = 1;
@@ -286,7 +452,7 @@ int play_update(uint8_t held, uint8_t pressed) {
             burst(SANTA_FRONT - 10, (float)LANE_FEET(lane) - 30);
             if (hearts <= 0) {
                 if (score > best_score) best_score = score;
-                return 1;
+                return PLAY_LOST;
             }
         } else if (e->x < -ELF_W * ART - 20) {
             e->alive = 0; // it shambled past in another lane
@@ -331,7 +497,15 @@ int play_update(uint8_t held, uint8_t pressed) {
     fires_update(speed);
     if (shake_t > 0) shake_t--;
     if (flash_t > 0) flash_t--;
-    return 0;
+    if (won) {
+        if (score > best_score) best_score = score;
+        return PLAY_WON;
+    }
+    if (frames >= WIN_TIME_S * 30) {
+        if (score > best_score) best_score = score;
+        return PLAY_TIME;
+    }
+    return PLAY_GOING;
 }
 
 // ---- Telling the screen what changed ---------------------------------------------------------------------
@@ -340,7 +514,7 @@ int play_update(uint8_t held, uint8_t pressed) {
 // Where the head of the fireball in lane l is now (it flies from the bike to the end of its reach while the swing counts up), and how big it
 // is: one fireball in Santa's lane, and with the cocoa one in each lane. Returns 0 when there is none.
 static int fireball_at(int l, int *hx, int *hy, float *scale) {
-    if (swing_t < 0) return 0;
+    if (house != HOUSE_KIMBLE || swing_t < 0) return 0;
     if (!(l == lane || (big_t > 0 && abs(l - lane) == 1))) return 0;
     float p = (float)swing_t / (SWING_FRAMES - 1);
     p = 1 - (1 - p) * (1 - p); // quick off the bike, slowing down
@@ -351,7 +525,7 @@ static int fireball_at(int l, int *hx, int *hy, float *scale) {
     return 1;
 }
 
-static int last_hearts = -1, last_score = -1, last_combo = -1, last_big = -1;
+static int last_hearts = -1, last_score = -1, last_combo = -1, last_big = -1, last_secs = -1;
 
 static void mark_changes(void) {
     // the lane marks scroll: only their rows change
@@ -363,8 +537,19 @@ static void mark_changes(void) {
     for (int l = 0; l < LANES; l++) {
         int hx, hy;
         float fs;
-        if (fireball_at(l, &hx, &hy, &fs)) fireball_mark(hx, hy, fs);
+        if (fireball_at(l, &hx, &hy, &fs)) weapon_mark(hx, hy, fs);
     }
+    if (flame_on) {
+        int first, last;
+        first_last_lane(&first, &last);
+        for (int l = first; l <= last; l++) {
+            int fx, fy;
+            flame_at(l, &fx, &fy);
+            weapon_mark(fx, fy, FT_SCALE);
+        }
+    }
+    for (int i = 0; i < MAX_SHOTS; i++)
+        if (shots[i].on) weapon_mark((int)shots[i].x, (int)shots[i].y, house == HOUSE_SUMACH ? STREAK_SCALE : WISP_SCALE);
     for (int i = 0; i < MAX_ELVES; i++) {
         const elf_t *e = &elves[i];
         if (!e->alive) continue;
@@ -387,8 +572,12 @@ static void mark_changes(void) {
     // the scoreboard, only when it changes
     if (hearts != last_hearts) dirty_mark(0, 0, 130, HUD_H);
     if (score != last_score || combo != last_combo) dirty_mark(GAME_W - 220, 0, GAME_W - 1, HUD_H);
+    if (score != last_score) dirty_mark(0, HUD_H - 3, GAME_W - 1, HUD_H); // the goal bar along the bottom of the scoreboard
+    if (play_seconds_left() != last_secs) dirty_mark(TIMER_X, 0, TIMER_X + 90, HUD_H);
+    if (house == HOUSE_WHITELEAF || house == HOUSE_SUMACH) dirty_mark(METER_X - 2, 0, METER_X + METER_W + 2, HUD_H); // the heat or reload meter
     if ((big_t > 0) != last_big) dirty_mark(130, 0, GAME_W - 221, HUD_H);
     last_hearts = hearts;
+    last_secs = play_seconds_left();
     last_score = score;
     last_combo = combo;
     last_big = big_t > 0;
@@ -477,12 +666,25 @@ void play_draw(uint16_t *buf, int y0, int rows) {
         draw_lane(l, sx, sy);
         int hx, hy;
         float fs;
-        if (fireball_at(l, &hx, &hy, &fs)) fireball_draw(hx + sx, hy + sy, fs); // in front of the elves, behind Santa
+        if (fireball_at(l, &hx, &hy, &fs)) weapon_draw(hx + sx, hy + sy, fs); // in front of the elves, behind Santa
         if (l == santa_lane) {
             int top = (int)santa_y - SANTA_H * ART + sy;
-            sp_santa(SANTA_X + sx, top, wheel);
+            sp_hero(hero, SANTA_X + sx, top, wheel);
         }
     }
+
+    // the weapons of the other houses fly in front of the elves
+    if (flame_on) {
+        int first, last;
+        first_last_lane(&first, &last);
+        for (int l = first; l <= last; l++) {
+            int fx, fy;
+            flame_at(l, &fx, &fy);
+            weapon_draw(fx + sx, fy + sy, FT_SCALE);
+        }
+    }
+    for (int i = 0; i < MAX_SHOTS; i++)
+        if (shots[i].on) weapon_draw((int)shots[i].x + sx, (int)shots[i].y + sy, house == HOUSE_SUMACH ? STREAK_SCALE : WISP_SCALE);
 
     // the puffs and the snow
     for (int i = 0; i < MAX_MOTES; i++) {
@@ -497,6 +699,7 @@ void play_draw(uint16_t *buf, int y0, int rows) {
     // the scoreboard: hearts on the left, score on the right
     gfx_fill(0, 0, GAME_W, HUD_H, RGB565(10, 12, 28));
     gfx_fill(0, HUD_H - 2, GAME_W, 2, RGB565(120, 16, 24));
+    gfx_fill(0, HUD_H - 3, (GAME_W * (score > WIN_SCORE ? WIN_SCORE : score)) / WIN_SCORE, 3, COL_GOLD); // how far to rescuing the Griffin
     for (int i = 0; i < HEARTS_MAX; i++) sp_heart(8 + i * 36, 5, 3, i < hearts);
     char buf2[24];
     snprintf(buf2, sizeof buf2, "%d", score);
@@ -505,5 +708,15 @@ void play_draw(uint16_t *buf, int y0, int rows) {
         snprintf(buf2, sizeof buf2, "x%d", combo);
         gfx_text_right(GAME_W - 10 - gfx_text_width("0000000", &gothic_medium) - 10, 6, buf2, COL_GOLD, &gothic_small);
     }
-    if (big_t > 0) gfx_text(140, 6, "Big fire", RGB565(120, 210, 255), &gothic_small);
+    int secs = play_seconds_left();
+    snprintf(buf2, sizeof buf2, "%d:%02d", secs / 60, secs % 60);
+    gfx_text(TIMER_X, 6, buf2, secs < 30 ? COL_RED : COL_WHITE, &gothic_small);
+    if (house == HOUSE_WHITELEAF || house == HOUSE_SUMACH) { // heat or reload
+        int full = house == HOUSE_WHITELEAF ? heat * METER_W / HEAT_MAX : (STREAK_RELOAD - reload) * METER_W / STREAK_RELOAD;
+        uint16_t col = house == HOUSE_WHITELEAF ? (overheated ? COL_RED : RGB565(255, 170, 40)) : (reload ? RGB565(60, 150, 70) : RGB565(90, 230, 110));
+        gfx_fill(METER_X - 2, 9, METER_W + 4, 14, RGB565(60, 64, 90));
+        gfx_fill(METER_X, 11, METER_W, 10, RGB565(20, 22, 40));
+        gfx_fill(METER_X, 11, full, 10, col);
+    }
+    if (big_t > 0) gfx_text(METER_X + METER_W + 12, 6, "Big fire", RGB565(120, 210, 255), &gothic_small);
 }

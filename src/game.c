@@ -1,9 +1,11 @@
-// Candy Cannon. This file only decides which scene is running: the title (title.c), the game (play.c), a pause, or the game
-// over screen, and passes the buttons and the drawing on to it.
+// Griffin Rescue. This file only decides which scene is running: the title (title.c), the house menu (house.c), the story (cutscene.c), the game
+// (play.c), a pause, or the game over screen, and passes the buttons and the drawing on to it.
 //
-//   title -> playing -> paused -> playing ... -> game over -> title   (and "reset the game?" from playing or paused)
+//   title -> house menu -> hero menu -> story (3 cutscenes) -> playing -> paused -> playing ... -> game over -> title   (and "reset the game?" from playing or paused)
+//   playing -> (the score reached in time) cutscene 4, the Griffin is rescued -> the rescue screen -> title
 //
-//   SET   on the title: start.  In the game: pause.  Paused: resume.  Game over: back to the title.
+//   SET   on the title: start.  House menu: pick the house (LEFT / RIGHT choose).  Story: go on.  In the game: pause.  Paused: resume.
+//         Game over and the rescue screen: back to the title.
 //   RST   in a game (playing or paused): asks to confirm (it shows the score). RST again resets, SET goes back to the game.
 //         On the title and the game over screen: back to the title.
 //
@@ -13,22 +15,30 @@
 
 #include <stdio.h>
 
+#include "cutscene.h"
 #include "dirty.h"
 #include "gfx.h"
+#include "hero.h"
+#include "house.h"
 #include "pico/stdlib.h"
 #include "overlay_text.h"
 #include "play.h"
 #include "title.h"
 
-enum { SC_TITLE, SC_PLAY, SC_PAUSE, SC_OVER, SC_CONFIRM };
+enum { SC_TITLE, SC_HOUSE, SC_HERO, SC_STORY, SC_PLAY, SC_PAUSE, SC_OVER, SC_CONFIRM, SC_WIN };
 static int scene;
+static int chosen_hero;   // who rides: Santa or one of the teachers
+static int chosen_house;  // the house Santa rides for
+static int story_n;       // which cutscene is on
+static int out_of_time;   // the game was lost by the clock, not by the hearts
 static int before_confirm; // the scene RST interrupted: playing or paused
 static uint64_t last_us, acc_us;
 #define STEP_US (1000000 / 30) // the game moves in 1/30 s steps, whatever the frame rate
 
 static void enter(int s);
 static void start_game(void) {
-    play_init();
+    play_init(chosen_house, chosen_hero);
+    out_of_time = 0;
     last_us = time_us_64();
     acc_us = 0;
     enter(SC_PLAY);
@@ -57,7 +67,44 @@ void game_update(uint8_t held, uint8_t pressed) {
     switch (scene) {
     case SC_TITLE:
         title_update();
-        if (pressed & (JOY_SET | JOY_MID)) start_game();
+        if (pressed & (JOY_SET | JOY_MID)) {
+            house_init();
+            enter(SC_HOUSE);
+        }
+        break;
+
+    case SC_HOUSE: {
+        int h = house_update(held, pressed);
+        if (h >= 0) {
+            chosen_house = h;
+            hero_init();
+            enter(SC_HERO);
+        }
+        break;
+    }
+
+    case SC_HERO: {
+        int h = hero_update(held, pressed);
+        if (h >= 0) {
+            chosen_hero = h;
+            story_n = 0;
+            cutscene_init(0, chosen_house);
+            enter(SC_STORY);
+        }
+        break;
+    }
+
+    case SC_STORY:
+        if (cutscene_update(pressed)) {
+            if (story_n == 2) {
+                start_game();
+            } else if (story_n == 3) {
+                enter(SC_WIN);
+            } else {
+                cutscene_init(++story_n, chosen_house);
+                dirty_all();
+            }
+        }
         break;
 
     case SC_PLAY: {
@@ -69,14 +116,21 @@ void game_update(uint8_t held, uint8_t pressed) {
         acc_us += now - last_us;
         last_us = now;
         if (acc_us > 3 * STEP_US) acc_us = 3 * STEP_US; // a slow frame doesn't make the game jump ahead
-        int over = 0;
-        while (acc_us >= STEP_US && !over) {
+        int result = PLAY_GOING;
+        while (acc_us >= STEP_US && result == PLAY_GOING) {
             acc_us -= STEP_US;
-            over = play_update(held, pressed);
+            result = play_update(held, pressed);
             pressed = 0; // a press counts once
         }
         play_mark();
-        if (over) enter(SC_OVER);
+        if (result == PLAY_WON) {
+            story_n = 3; // the Griffin is rescued
+            cutscene_init(3, chosen_house);
+            enter(SC_STORY);
+        } else if (result != PLAY_GOING) {
+            out_of_time = result == PLAY_TIME;
+            enter(SC_OVER);
+        }
         break;
     }
 
@@ -95,6 +149,7 @@ void game_update(uint8_t held, uint8_t pressed) {
         break;
 
     case SC_OVER:
+    case SC_WIN:
         if (pressed & JOY_SET) game_init();
         break;
     }
@@ -103,6 +158,18 @@ void game_update(uint8_t held, uint8_t pressed) {
 void game_draw(uint16_t *buf, int y0, int rows) {
     if (scene == SC_TITLE) {
         title_draw(buf, y0, rows);
+        return;
+    }
+    if (scene == SC_HOUSE) {
+        house_draw(buf, y0, rows);
+        return;
+    }
+    if (scene == SC_HERO) {
+        hero_draw(buf, y0, rows);
+        return;
+    }
+    if (scene == SC_STORY) {
+        cutscene_draw(buf, y0, rows);
         return;
     }
     play_draw(buf, y0, rows); // the game, frozen, is also what is behind the pause and the game over screens
@@ -118,10 +185,20 @@ void game_draw(uint16_t *buf, int y0, int rows) {
         gfx_text_centred(132, line, COL_GOLD, &gothic_large);
         gfx_text_centred(206, "RST again to reset", COL_RED, &gothic_medium);
         gfx_text_centred(250, "Set to go back to the game", COL_WHITE, &gothic_small);
+    } else if (scene == SC_WIN) {
+        char line[32];
+        gfx_shade(0, 34, GAME_W, GAME_H - 34);
+        gfx_text_centred(44, "Griffin rescued", COL_GOLD, &gothic_large);
+        snprintf(line, sizeof line, "Score %d", play_score());
+        gfx_text_centred(124, line, COL_WHITE, &gothic_large);
+        snprintf(line, sizeof line, "Time %d:%02d", play_seconds() / 60, play_seconds() % 60);
+        gfx_text_centred(184, line, COL_GOLD, &gothic_medium);
+        gfx_text_centred(246, "Set for the title", COL_WHITE, &gothic_small);
     } else if (scene == SC_OVER) {
         char line[32];
         gfx_shade(0, 34, GAME_W, GAME_H - 34);
-        gfx_bitmap((GAME_W - TEXT_GAMEOVER_W) / 2, 46, text_gameover, TEXT_GAMEOVER_W, TEXT_GAMEOVER_H, COL_RED);
+        if (out_of_time) gfx_text_centred(52, "Time is up", COL_RED, &gothic_large);
+        else gfx_bitmap((GAME_W - TEXT_GAMEOVER_W) / 2, 46, text_gameover, TEXT_GAMEOVER_W, TEXT_GAMEOVER_H, COL_RED);
         snprintf(line, sizeof line, "Score %d", play_score());
         gfx_text_centred(124, line, COL_WHITE, &gothic_large);
         snprintf(line, sizeof line, "Best %d", play_best());
