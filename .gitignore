@@ -2,6 +2,7 @@
 build/
 build-*/
 b2350/
+b2040/
 *.uf2
 *.elf
 *.bin
