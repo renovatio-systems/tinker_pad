@@ -52,7 +52,7 @@ static void sprite_set(int i, const xa_picture_t *pic, int k) {
 }
 
 // ---- The name -------------------------------------------------------------------------------------
-// The lettering is two blackletter bitmaps (title_name.h): "Merry Christmas" and the game's name, "Candy Cannon".
+// The lettering is two blackletter bitmaps (title_name.h): "Merry Christmas" and the game's name, "Griffin Rescue".
 #define MERRY_Y 22  // "Merry Christmas", big, on top
 #define NAME_Y 98   // then the name
 #define PROMPT "Press Set"
