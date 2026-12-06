@@ -11,7 +11,7 @@ const hero_t heroes[HEROES] = {
     [HERO_STOKES] = {"Ms Stokes", "Horse", "Gallops in with her scarf flying", 58, 30},
     [HERO_T] = {"Miss T", "Royal Enfield", "Books in the satchel, foot down", 64, 30},
     [HERO_MARLOW] = {"Mrs Marlow", "Skis", "Straight down the slope, poles first", 62, 34},
-    [HERO_NEATHERCOTT] = {"Mr Neathercott", "Elephant", "Howzat! The cricket master and his elephant", 66, 30},
+    [HERO_NETHERCOTT] = {"Mr Nethercott", "Elephant", "Howzat! The cricket master and his elephant", 66, 30},
 };
 
 void sp_hero(int h, int x, int y, int wheel) {
@@ -70,7 +70,7 @@ void hero_draw(uint16_t *buf, int y0, int rows) {
         gfx_fill(x, y, CARD_W, CARD_H, RGB565(214, 224, 244));
         gfx_fill(x, y + 66, CARD_W, CARD_H - 66, RGB565(20, 22, 44));
         sp_hero(i, x + (CARD_W - 84) / 2, y + 8, on ? tick / 3 : 0);
-        gfx_text_centred_in(x, CARD_W, y + 68, heroes[i].name, on ? COL_WHITE : RGB565(170, 176, 200), &gothic_small);
+        gfx_text_centred_in(x, CARD_W, y + 68, heroes[i].name, on ? COL_WHITE : RGB565(205, 210, 235), &gothic_small);
     }
     const hero_t *h = &heroes[sel];
     gfx_text(8, 252, h->ride, COL_GOLD, &gothic_small);
