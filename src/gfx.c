@@ -88,4 +88,5 @@ void gfx_text(int x, int y, const char *s, uint16_t c, const gothic_font_t *f) {
 }
 
 void gfx_text_centred(int y, const char *s, uint16_t c, const gothic_font_t *f) { gfx_text((GAME_W - gfx_text_width(s, f)) / 2, y, s, c, f); }
+void gfx_text_centred_in(int x, int w, int y, const char *s, uint16_t c, const gothic_font_t *f) { gfx_text(x + (w - gfx_text_width(s, f)) / 2, y, s, c, f); }
 void gfx_text_right(int right, int y, const char *s, uint16_t c, const gothic_font_t *f) { gfx_text(right - gfx_text_width(s, f), y, s, c, f); }

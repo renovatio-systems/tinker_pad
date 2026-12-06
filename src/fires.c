@@ -6,6 +6,8 @@
 #include "dirty.h"
 #include "game.h"
 #include "gfx.h"
+#include "hardware/sync.h"
+#include "house.h"
 #include "pico/multicore.h"
 #include "pico/stdlib.h"
 #include "pixelfx.h"
@@ -26,25 +28,46 @@
 extern const px_effect_t px_fx_brazier;
 extern const px_effect_t px_fx_campfire;
 extern const px_effect_t px_fx_fireball;
+extern const px_effect_t px_fx_flamethrower;
+extern const px_effect_t px_fx_fire_tornado;
+extern const px_effect_t px_fx_spirit_flame;
 
-enum { T_BRAZIER, T_CAMPFIRE, T_FIREBALL, T_COUNT };
+// T_WEAPON is the picture of whichever house's weapon was chosen (the fireball, the flamethrower, the tornado or the spirit flame): one buffer, set up
+// by weapon_select(). The RP2040 does not have the RAM for the brazier as well, so there only campfires turn up.
+enum { T_BRAZIER, T_CAMPFIRE, T_WEAPON, T_COUNT };
+#if PICO_RP2040
+#define HAVE_BRAZIER 0
+#else
+#define HAVE_BRAZIER 1
+#endif
+enum { M_NONE, M_YELLOW, M_GREEN, M_BLUE }; // how a weapon's fire is recoloured
 
 typedef struct {
     const px_effect_t *fx;
-    int cx, cy, w, h;           // the part of the canvas that is kept
+    int cx, cy, w, h;           // the part of the effect's canvas that is drawn and kept (the effect is drawn into a canvas of just that size)
     int ox, oy;                 // where the effect's feet (the fireball's head) are in that part
-    int lw, lh;                 // the light plane's size, in cells of LCELL x LCELL canvas pixels
+    int lw, lh;                 // the light plane's size, in cells of LCELL x LCELL pixels
     float t;                    // seconds into the effect
     uint16_t *c;                // colour
     uint8_t *a;                 // opacity
     uint8_t *l;                 // light, to put on whatever is behind
+    uint8_t rot, mode;          // a weapon: turned a quarter turn (so it points right), and recoloured
 } ftype_t;
 static ftype_t types[T_COUNT];
 
 // the buffers, each as big as its picture
-static uint16_t c_brazier[72 * 129], c_campfire[72 * 100], c_fireball[108 * 40];
-static uint8_t a_brazier[72 * 129], a_campfire[72 * 100], a_fireball[108 * 40];
-static uint8_t l_brazier[38 * 50 * 3], l_campfire[43 * 43 * 3], l_fireball[46 * 19 * 3];
+#if HAVE_BRAZIER
+static uint16_t c_brazier[72 * 129];
+static uint8_t a_brazier[72 * 129], l_brazier[24 * 43 * 3];
+#endif
+static uint16_t c_campfire[72 * 100];
+static uint8_t a_campfire[72 * 100], l_campfire[24 * 34 * 3];
+// the weapon: room for the biggest of the four, the flamethrower (150 x 98); the tornado (84 x 142) and the wisp (56 x 92) are turned on their side
+#define W_PIX (150 * 98)
+#define W_CELLS (50 * 33)
+static uint16_t c_weapon[W_PIX];
+static uint8_t a_weapon[W_PIX], l_weapon[W_CELLS * 3];
+static volatile uint8_t weapon_busy;   // the other core is drawing the weapon
 
 typedef struct { uint8_t on, type, flip; float x; } inst_t; // x: where the fire's feet are, across the screen
 static inst_t inst[FIRE_MAX];
@@ -61,20 +84,18 @@ static float frand(void) {
 
 static inline void expand(uint16_t c, int *r, int *g, int *b) { *r = (c >> 8) & 0xF8; *g = (c >> 3) & 0xFC; *b = (c << 3) & 0xF8; }
 
-// Draws one moment of the effect and keeps the used part of the canvas, and the light as a small plane.
+// Draws one moment of the effect into a canvas that is just the part worth keeping, and keeps it with its light as a small plane.
+static void render_weapon(ftype_t *ty);
+
 static void render(ftype_t *ty) {
+    if (ty == &types[T_WEAPON]) { render_weapon(ty); return; }
     const px_effect_t *fx = ty->fx;
-    pp_begin(fx->w, fx->h, fx->ox, fx->oy);
+    pp_begin(ty->w, ty->h, ty->ox, ty->oy);
     fx->draw(fmodf(ty->t, fx->duration));
-    const uint16_t *cv = pp_canvas();
-    const uint8_t *al = pp_alpha();
-    const int W = fx->w;
+    memcpy(ty->c, pp_canvas(), ty->w * ty->h * sizeof(uint16_t));
+    memcpy(ty->a, pp_alpha(), ty->w * ty->h);
     int cw, ch;
     const uint16_t *lt = pp_lightcells(&cw, &ch);
-    for (int y = 0; y < ty->h; y++) {
-        memcpy(ty->c + y * ty->w, cv + (ty->cy + y) * W + ty->cx, ty->w * sizeof(uint16_t));
-        memcpy(ty->a + y * ty->w, al + (ty->cy + y) * W + ty->cx, ty->w);
-    }
     for (int i = 0; i < cw * ch * 3; i++) ty->l[i] = (uint8_t)(lt[i] > 255 ? 255 : lt[i]); // the light cells, clamped
 }
 
@@ -84,29 +105,144 @@ static void render(ftype_t *ty) {
 static void core1_main(void) {
     for (;;) {
         int idle = 1;
-        for (int i = 0; i < T_COUNT; i++)
-            if (want[i]) { render(&types[i]); idle = 0; }
+        for (int i = 0; i < T_COUNT; i++) {
+            if (!want[i]) continue;
+            if (i == T_WEAPON) { // weapon_select() waits for this flag before it changes the picture
+                weapon_busy = 1;
+                __dmb();
+                if (want[i]) render(&types[i]);
+                __dmb();
+                weapon_busy = 0;
+            } else {
+                render(&types[i]);
+            }
+            idle = 0;
+        }
         if (idle) sleep_ms(5);
     }
 }
 
+static inline void recolour(int mode, int *r, int *g, int *b) {
+    int nr = *r, ng = *g, nb = *b;
+    switch (mode) {
+    case M_YELLOW: // more green in the fire, most where it is brightest
+        ng = *g + ((255 - *g) * 150 >> 8) * *r / 255;
+        break;
+    case M_GREEN: // red and green swap, the red ending up a little dimmer
+        nr = *g * 6 / 10;
+        ng = *r;
+        break;
+    case M_BLUE: // the teal of the spirit flame, pushed to blue
+        nr = *r * 7 / 10;
+        ng = *g * 65 / 100;
+        nb = *b + *g / 3;
+        break;
+    default: break;
+    }
+    *r = nr > 255 ? 255 : nr;
+    *g = ng > 255 ? 255 : ng;
+    *b = nb > 255 ? 255 : nb;
+}
+
+// Draws the weapon's effect, turned a quarter turn anticlockwise if it is to point right (the base of the flame then leads and the smoke trails
+// behind), recolours it, and keeps it with its light.
+static void render_weapon(ftype_t *ty) {
+    const px_effect_t *fx = ty->fx;
+    const int W = ty->rot ? ty->h : ty->w, H = ty->rot ? ty->w : ty->h; // the size it is drawn at, before the turn
+    const int ox = ty->rot ? W - 1 - ty->oy : ty->ox, oy = ty->rot ? H - 1 - ty->ox : ty->oy; // and its origin there
+    pp_begin(W, H, ox, oy);
+    fx->draw(fmodf(ty->t, fx->duration));
+    const uint16_t *cv = pp_canvas();
+    const uint8_t *al = pp_alpha();
+    int cw, ch;
+    const uint16_t *lt = pp_lightcells(&cw, &ch);
+    for (int y = 0; y < H; y++)
+        for (int x = 0; x < W; x++) {
+            int src = y * W + x, dst = ty->rot ? (W - 1 - x) * H + (H - 1 - y) : src;
+            uint16_t c = cv[src];
+            uint8_t a = al[src];
+            if (a && ty->mode) {
+                int r, g, b;
+                expand(c, &r, &g, &b);
+                recolour(ty->mode, &r, &g, &b);
+                c = (uint16_t)((r >> 3) << 11 | (g >> 2) << 5 | (b >> 3));
+            }
+            ty->c[dst] = c;
+            ty->a[dst] = a;
+        }
+    for (int cy = 0; cy < ch; cy++)
+        for (int cx = 0; cx < cw; cx++) {
+            const uint16_t *sp = lt + (cy * cw + cx) * 3;
+            int r = sp[0] > 255 ? 255 : sp[0], g = sp[1] > 255 ? 255 : sp[1], b = sp[2] > 255 ? 255 : sp[2];
+            recolour(ty->mode, &r, &g, &b);
+            uint8_t *dp = ty->l + (ty->rot ? ((cw - 1 - cx) * ch + (ch - 1 - cy)) : (cy * cw + cx)) * 3;
+            dp[0] = (uint8_t)r; dp[1] = (uint8_t)g; dp[2] = (uint8_t)b;
+        }
+}
+
+
+// What each house's weapon is drawn from: the effect, the part of its canvas worth keeping (x, y, w, h), whether it is turned to point right, and how
+// it is recoloured.
+static const struct { const px_effect_t *fx; int16_t crop[4]; uint8_t rot, mode; } wcfg[HOUSES] = {
+    [HOUSE_SUMACH] = {&px_fx_fire_tornado, {18, 4, 84, 142}, 1, M_GREEN},
+    [HOUSE_WHITELEAF] = {&px_fx_flamethrower, {22, 2, 150, 98}, 0, M_YELLOW},
+    [HOUSE_KIMBLE] = {&px_fx_fireball, {18, 4, 108, 40}, 0, M_NONE},
+    [HOUSE_CHEQUERS] = {&px_fx_spirit_flame, {12, 20, 56, 92}, 1, M_BLUE},
+};
+
+// Picks the weapon whose picture is kept drawn: waits for the other core to finish with the buffer, sets it up for this house, and draws the first
+// picture so there is something to show at once.
+void weapon_select(int house) {
+    want[T_WEAPON] = 0;
+    __dmb();
+    while (weapon_busy) tight_loop_contents();
+    ftype_t *ty = &types[T_WEAPON];
+    ty->c = c_weapon; ty->a = a_weapon; ty->l = l_weapon;
+    ty->fx = wcfg[house].fx;
+    ty->cx = wcfg[house].crop[0]; ty->cy = wcfg[house].crop[1];
+    int cw = wcfg[house].crop[2], chh = wcfg[house].crop[3];
+    ty->rot = wcfg[house].rot;
+    ty->mode = wcfg[house].mode;
+    ty->t = 0;
+    int px = ty->fx->ox - ty->cx, py = ty->fx->oy - ty->cy; // the origin in the part that is kept
+    if (ty->rot) { // a quarter turn anticlockwise, then mirrored: (x, y) goes to (h - 1 - y, w - 1 - x)
+        ty->w = chh; ty->h = cw;
+        ty->ox = chh - 1 - py; ty->oy = cw - 1 - px;
+    } else {
+        ty->w = cw; ty->h = chh;
+        ty->ox = px; ty->oy = py;
+    }
+    ty->lw = (ty->w + LCELL - 1) / LCELL;
+    ty->lh = (ty->h + LCELL - 1) / LCELL;
+    render_weapon(ty);
+}
+
+void weapon_want(int on) {
+    want[T_WEAPON] = (uint8_t)on;
+}
+
+void weapon_tick(void) {
+    types[T_WEAPON].t += 1.0f / 30;
+}
+
 void fires_init(int feet_y) {
     feet = feet_y;
-    types[T_BRAZIER].fx = &px_fx_brazier;
     types[T_CAMPFIRE].fx = &px_fx_campfire;
-    types[T_FIREBALL].fx = &px_fx_fireball;
     // the used part of the canvas: x, y, width, height
-    static const int crop[T_COUNT][4] = {{20, 10, 72, 129}, {27, 28, 72, 100}, {18, 4, 108, 40}};
-    types[T_BRAZIER].c = c_brazier;   types[T_BRAZIER].a = a_brazier;   types[T_BRAZIER].l = l_brazier;
     types[T_CAMPFIRE].c = c_campfire; types[T_CAMPFIRE].a = a_campfire; types[T_CAMPFIRE].l = l_campfire;
-    types[T_FIREBALL].c = c_fireball; types[T_FIREBALL].a = a_fireball; types[T_FIREBALL].l = l_fireball;
-    for (int i = 0; i < T_COUNT; i++) {
+    types[T_CAMPFIRE].cx = 27; types[T_CAMPFIRE].cy = 28; types[T_CAMPFIRE].w = 72; types[T_CAMPFIRE].h = 100;
+#if HAVE_BRAZIER
+    types[T_BRAZIER].fx = &px_fx_brazier;
+    types[T_BRAZIER].c = c_brazier; types[T_BRAZIER].a = a_brazier; types[T_BRAZIER].l = l_brazier;
+    types[T_BRAZIER].cx = 20; types[T_BRAZIER].cy = 10; types[T_BRAZIER].w = 72; types[T_BRAZIER].h = 129;
+#endif
+    for (int i = 0; i < T_WEAPON; i++) { // the weapon is set up by weapon_select()
         ftype_t *ty = &types[i];
-        ty->cx = crop[i][0]; ty->cy = crop[i][1]; ty->w = crop[i][2]; ty->h = crop[i][3];
+        if (!ty->fx) continue;
         ty->ox = ty->fx->ox - ty->cx;
         ty->oy = ty->fx->oy - ty->cy;
-        ty->lw = (ty->fx->w + LCELL - 1) / LCELL;
-        ty->lh = (ty->fx->h + LCELL - 1) / LCELL;
+        ty->lw = (ty->w + LCELL - 1) / LCELL;
+        ty->lh = (ty->h + LCELL - 1) / LCELL;
         ty->t = 0;
     }
     memset(inst, 0, sizeof inst);
@@ -116,7 +252,6 @@ void fires_init(int feet_y) {
     static int started;
     if (!started) {
         started = 1;
-        render(&types[T_FIREBALL]); // so the first fireball is not empty while the other core gets going
         multicore_launch_core1_with_stack(core1_main, core1_stack, sizeof core1_stack);
     }
 }
@@ -145,7 +280,7 @@ void fires_update(float scroll) {
             else if (inst[i].x > GAME_W - FIRE_GAP) clear = 0;
         }
         if (slot >= 0 && clear) {
-            int type = frand() < 0.5f ? T_BRAZIER : T_CAMPFIRE;
+            int type = HAVE_BRAZIER && frand() < 0.5f ? T_BRAZIER : T_CAMPFIRE;
             want[type] = 1;
             inst[slot] = (inst_t){1, (uint8_t)type, (uint8_t)(frand() < 0.5f), (float)(GAME_W + types[type].ox + 4)};
             spawn_t = FIRE_SPAWN_MIN_S + frand() * (FIRE_SPAWN_MAX_S - FIRE_SPAWN_MIN_S);
@@ -155,7 +290,6 @@ void fires_update(float scroll) {
     }
 }
 
-void fireball_want(int on) { want[T_FIREBALL] = (uint8_t)on; }
 
 // ---- Telling the screen where things are --------------------------------------------------------------------
 static void mark_type(const ftype_t *ty, int x, int y, int flip, float scale) { // x, y: where the effect's origin is on the screen
@@ -169,7 +303,9 @@ void fires_mark(void) {
         if (inst[i].on) mark_type(&types[inst[i].type], (int)inst[i].x, feet, inst[i].flip, 1.0f);
 }
 
-void fireball_mark(int hx, int hy, float scale) { mark_type(&types[T_FIREBALL], hx, hy, 0, scale); }
+// The flying weapons (turned on their side) are placed by the middle of their picture.
+static int wx(int hx, float scale) { const ftype_t *t = &types[T_WEAPON]; return t->rot ? hx + (int)((t->ox - t->w / 2) * scale) : hx; }
+void weapon_mark(int hx, int hy, float scale) { mark_type(&types[T_WEAPON], wx(hx, scale), hy, 0, scale); }
 
 // ---- Putting an effect over the screen ----------------------------------------------------------------------
 // The same blending as the pixelfx player: the effect's colour over the screen by its opacity, then its light screened on, dithered with a 4 x 4
@@ -190,7 +326,7 @@ static void draw_type(const ftype_t *ty, int x, int y, int flip, float scale) {
         int sy = (int)(((yy - top) * (int64_t)inv) >> 16);
         if (sy >= ty->h) sy = ty->h - 1;
         const uint16_t *cr = ty->c + sy * ty->w;
-        const uint8_t *ar = ty->a + sy * ty->w, *lr = ty->l + ((ty->cy + sy) / LCELL) * ty->lw * 3;
+        const uint8_t *ar = ty->a + sy * ty->w, *lr = ty->l + (sy / LCELL) * ty->lw * 3;
         uint16_t *out = gfx_row(yy);
         int ey_ = sy < ty->h - 1 - sy ? sy : ty->h - 1 - sy;
         for (int dx = xa; dx < xb; dx++) {
@@ -198,7 +334,7 @@ static void draw_type(const ftype_t *ty, int x, int y, int flip, float scale) {
             if (sx >= ty->w) sx = ty->w - 1;
             if (flip) sx = ty->w - 1 - sx;
             int a = ar[sx];
-            const uint8_t *lp = lr + ((ty->cx + sx) / LCELL) * 3;
+            const uint8_t *lp = lr + (sx / LCELL) * 3;
             // the light is cut off at the edge of the kept part of the canvas: fade it out over the last few pixels so there is no edge
             int ex = sx < ty->w - 1 - sx ? sx : ty->w - 1 - sx;
             int fade = (ex < ey_ ? ex : ey_) + 1;
@@ -232,4 +368,4 @@ void fires_draw(void) {
         if (inst[i].on) draw_type(&types[inst[i].type], (int)inst[i].x, feet, inst[i].flip, 1.0f);
 }
 
-void fireball_draw(int hx, int hy, float scale) { draw_type(&types[T_FIREBALL], hx, hy, 0, scale); }
+void weapon_draw(int hx, int hy, float scale) { draw_type(&types[T_WEAPON], wx(hx, scale), hy, 0, scale); }

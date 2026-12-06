@@ -24,6 +24,7 @@ void gfx_text(int x, int y, const char *s, uint16_t c, const gothic_font_t *f);
 void gfx_bitmap(int x, int y, const uint8_t *bits, int w, int h, uint16_t c);
 int gfx_text_width(const char *s, const gothic_font_t *f);
 void gfx_text_centred(int y, const char *s, uint16_t c, const gothic_font_t *f);
+void gfx_text_centred_in(int x, int w, int y, const char *s, uint16_t c, const gothic_font_t *f); // centred in the box from x, w wide
 void gfx_text_right(int right, int y, const char *s, uint16_t c, const gothic_font_t *f);
 uint16_t *gfx_row(int y); // the pixels of screen row y in the current strip, or 0 if it isn't in it
 int gfx_y0(void);
