@@ -48,6 +48,31 @@
       }
     },
     {
+      "id": "griffin_rescue",
+      "name": "Griffin Rescue",
+      "kind": "game",
+      "version": "1.0",
+      "description": "The zombie elves have stolen Santa's Griffin. Pick a school house for your weapon and a hero to ride, then score 500 in three minutes to bring her home.",
+      "branch": "griffin_rescue",
+      "commit": "3e852dc",
+      "images": {
+        "title": "docs/game/title.png",
+        "gameplay": "docs/game/gameplay.png"
+      },
+      "binaries": {
+        "rp2350": {
+          "file": "griffin_rescue_rp2350.uf2",
+          "size": 1731584,
+          "sha256": "391d5680eeab8183d8c1d75aaebe2daa585ab75fa031918196481e18297f01f5"
+        },
+        "rp2040": {
+          "file": "griffin_rescue_rp2040.uf2",
+          "size": 1718784,
+          "sha256": "88b4ae26fb35cbde99a37cb24e27e947cadaf13f08960285b6d48e77bfbc8280"
+        }
+      }
+    },
+    {
       "id": "ninja_invasion",
       "name": "Ninja Invasion",
       "kind": "game",
