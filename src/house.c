@@ -97,7 +97,7 @@ void house_draw(uint16_t *buf, int y0, int rows) {
         gfx_fill(x - (i == sel ? 3 : 0), y - (i == sel ? 3 : 0), CARD_W + (i == sel ? 6 : 0), CARD_H + (i == sel ? 6 : 0), i == sel ? COL_GOLD : RGB565(60, 64, 90));
         gfx_fill(x, y, CARD_W, CARD_H, RGB565(20, 22, 44));
         banner(x + CARD_W / 2, y + 16, h->col, h->dark);
-        gfx_text_centred_in(x, CARD_W, y + CARD_H - 30, h->name, i == sel ? COL_WHITE : RGB565(170, 176, 200), &gothic_small);
+        gfx_text_centred_in(x, CARD_W, y + CARD_H - 30, h->name, i == sel ? COL_WHITE : RGB565(205, 210, 235), &gothic_small);
     }
     const house_t *h = &houses[sel];
     gfx_text(16, 190, h->weapon, h->col, &gothic_medium);

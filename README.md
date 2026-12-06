@@ -1,6 +1,6 @@
 # Griffin Rescue
 
-A silly Christmas action game for the Tinker Pad. The zombie elves have stolen Santa's Griffin, and you ride out along a snowy road that scrolls from right to left, blasting the elves that shamble in from the right while braziers and campfires roll past in the snow. Pick one of four school houses, each with its own weapon, and a hero to ride: Santa on his Harley Davidson, or one of three teachers. Score enough in time and the Griffin is rescued. The title scene is a port of [xmas93](https://github.com/RobertSundling/xmas93), a Christmas animation Robert Sundling made on Christmas Eve 1993 for MS-DOS, and all the text is in a gothic blackletter face.
+A silly Christmas action game for the Tinker Pad. The zombie elves have stolen Santa's Griffin, and you ride out along a snowy road that scrolls from right to left, blasting the elves that shamble in from the right while braziers and campfires roll past in the snow. Pick one of four school houses, each with its own weapon, and a hero to ride: Santa on his Harley Davidson, or one of three teachers. Score enough in time and the Griffin is rescued. The title scene is a port of [xmas93](https://github.com/RobertSundling/xmas93), a Christmas animation Robert Sundling made on Christmas Eve 1993 for MS-DOS, and all the text is in a flowing script face.
 
 <p align="center">
   <img src="docs/game/title.png" alt="Title screen" width="48%">
@@ -30,7 +30,7 @@ Every hit does one point of damage, so the gift-box-helmet elves need two hits a
 
 ## Heroes
 
-Santa rides his candy-cannon Harley Davidson. The five teachers are Mr McLeod in a tank, Ms Stokes on a horse, Miss T on a Royal Enfield, Mrs Marlow on skis and Mr Neathercott on an elephant. The hero is only a different picture, and where the weapon leaves from: the hit area, speed and damage are the same. On the hero menu LEFT and RIGHT move along a row and UP and DOWN change row.
+Santa rides his candy-cannon Harley Davidson. The five teachers are Mr McLeod in a tank, Ms Stokes on a horse, Miss T on a Royal Enfield, Mrs Marlow on skis and Mr Nethercott on an elephant. The hero is only a different picture, and where the weapon leaves from: the hit area, speed and damage are the same. On the hero menu LEFT and RIGHT move along a row and UP and DOWN change row.
 
 ## Levels
 
@@ -69,6 +69,6 @@ The story scenes are four 480 x 320 pictures with 32 colours each, kept in flash
 
 - Title animation: [xmas93](https://github.com/RobertSundling/xmas93) by Robert Sundling (MIT), art in `src/xmas_art.c`.
 - Fireball, flamethrower, fire tornado, spirit flame, brazier and campfire: [pixelfx](https://github.com/patch-gg/pixelfx) by Patch (MIT), ported to C in `lib/pixelfx`.
-- Lettering: UnifrakturCook Bold by j. 'mach' wust (SIL Open Font License 1.1), as bitmaps in `src/gothic.c`, `src/title_name.h` and `src/overlay_text.h`.
+- Lettering: Last Christmas Bold by Måns Grebäck (personal use only licence), as bitmaps in `src/gothic.c`, `src/title_name.h` and `src/overlay_text.h`. Its demo version has an advert in place of the digits, so the numbers are from UnifrakturCook Bold by j. 'mach' wust (SIL Open Font License 1.1).
 - Sprites: a 16-bit pixel-art pack, in `src/sprite_art.c`.
 - Cutscene pictures and the teacher pictures: generated pixel art, in `src/cutscene_art.c` and `src/hero_art.c`.
