@@ -60,7 +60,7 @@ static uint8_t al[PX_CANVAS_MAX];         // opacity of that colour, 0 = nothing
 // The light is kept at a third of the canvas's detail, in cells of 3 x 3 pixels: it is smooth, and this takes a quarter of the memory. A cell holds the
 // sum, over its 9 pixels, of a ninth of each pixel's light, so it is their average; it can pass 255 where lights overlap (see pp_lightcells).
 #define LC 3
-#define LIGHT_CELLS_MAX 1900 // 38 x 50: the biggest effect (the brazier, 112 x 148)
+#define LIGHT_CELLS_MAX 1650 // 50 x 33: the biggest effect (the flamethrower, 150 x 98)
 static uint16_t lt[LIGHT_CELLS_MAX * 3];
 static int LW, LH;
 static int W, H, TX, TY;

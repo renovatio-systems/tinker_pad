@@ -67,7 +67,7 @@ px_col px_mix(px_col a, px_col b, float t);
 // An effect draws into a small canvas (its own pixels, not the screen's): a colour with an opacity for each
 // pixel, plus a separate layer of light that is added on top when the canvas is put over a backdrop.
 // Effects draw in local coordinates around their origin.
-#define PX_CANVAS_MAX 16576 // 112 x 148 (the brazier), the biggest effect here: 6 bytes a pixel
+#define PX_CANVAS_MAX 14700 // 150 x 98 (the part of the flamethrower that is kept), the biggest effect canvas here: 6 bytes a pixel
 
 void pp_begin(int w, int h, int ox, int oy);      // clears the canvas, puts the origin at (ox, oy)
 const uint16_t *pp_canvas(void);                  // w * h RGB565 colours
