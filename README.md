@@ -30,7 +30,7 @@ Every hit does one point of damage, so the gift-box-helmet elves need two hits a
 
 ## Heroes
 
-Santa rides his candy-cannon Harley Davidson. The three teachers are Mr McLeod in a tank, Miss Stead on a horse and Miss T on a Royal Enfield. The hero is only a different picture, and where the weapon leaves from: the hit area, speed and damage are the same.
+Santa rides his candy-cannon Harley Davidson. The three teachers are Mr McLeod in a tank, Ms Stokes on a horse and Miss T on a Royal Enfield. The hero is only a different picture, and where the weapon leaves from: the hit area, speed and damage are the same.
 
 ## Levels
 

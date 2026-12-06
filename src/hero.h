@@ -1,11 +1,11 @@
-// The hero menu: Santa on his Harley Davidson, or one of three teachers (Mr McLeod in a tank, Miss Stead on a horse, Miss T on a Royal Enfield). The
+// The hero menu: Santa on his Harley Davidson, or one of three teachers (Mr McLeod in a tank, Ms Stokes on a horse, Miss T on a Royal Enfield). The
 // choice only changes the picture and where the weapon leaves from.
 #ifndef HERO_H
 #define HERO_H
 
 #include <stdint.h>
 
-enum { HERO_SANTA, HERO_MCLEOD, HERO_STEAD, HERO_T, HEROES };
+enum { HERO_SANTA, HERO_MCLEOD, HERO_STOKES, HERO_T, HEROES };
 
 typedef struct {
     const char *name, *ride, *how;

@@ -8,7 +8,7 @@
 const hero_t heroes[HEROES] = {
     [HERO_SANTA] = {"Santa", "Harley Davidson", "The candy-cannon chopper", 88, 26},
     [HERO_MCLEOD] = {"Mr McLeod", "Tank", "Games teacher, full steam ahead", 80, 34},
-    [HERO_STEAD] = {"Miss Stead", "Horse", "Gallops in with her scarf flying", 58, 30},
+    [HERO_STOKES] = {"Ms Stokes", "Horse", "Gallops in with her scarf flying", 58, 30},
     [HERO_T] = {"Miss T", "Royal Enfield", "Books in the satchel, foot down", 64, 30},
 };
 
