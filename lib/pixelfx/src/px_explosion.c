@@ -53,7 +53,7 @@ static px_col rock_shader(float x, float y, pp_out *out, void *ctx) {
     return lit < -0.4f ? c->st->light : lit > 0.6f ? c->st->shade : c->st->body;
 }
 
-void px_rock(const px_bit *b, const px_stone_t *st, const px_col FR[9]) {
+void px_rock(const px_bit *b, const px_stone_t *st, const px_col *FR) {
     float r = 0.6f + b->s * 0.75f, fade = fminf(1, b->life / 0.5f);
     float lx = cosf(b->a) * r * 0.4f, ly = sinf(b->a) * r * 0.4f, heat = b->heat;
     rock_ctx c = {b, st, FR, r, lx, ly, fade, heat};
@@ -483,4 +483,34 @@ void px_ring_fa(float cx, float cy, float r, float w, px_col c, px_ring_alpha al
     float r0 = fmaxf(0, r - w);
     ringfa_ctx q = {cx, cy, r, r0, w, c, alpha, ctx};
     pp_shade(cx - r, cy - r, cx + r, cy + r, ringfa_shader, &q);
+}
+
+// the grit in flight: fast bits stretch into short streaks (a darker tail, the bit at the head), slow ones are 1 or 2 px chips
+typedef struct { px_col c; } tail_ctx;
+static px_col tail_fn(float u, void *ctx) {
+    const tail_ctx *q = ctx;
+    return u < 0.5f ? px_scale(q->c, 0.7f) : q->c;
+}
+
+void px_dirt(const px_particles *ps, int back) {
+    px_ps_draw_except(ps, back, PK_GRIT);
+    if (back) return;
+    for (int i = 0; i < ps->n; i++) {
+        const px_particle *q = &ps->list[i];
+        if (q->k != PK_GRIT || q->delay > 0) continue;
+        float k = q->life / q->max, sp = hypotf(q->vx, q->vy);
+        if (k < 0.25f && k * 4 < 0.5f) continue;
+        if (sp > 140) {
+            float L = fminf(5, sp * 0.012f), ux = q->vx / sp, uy = q->vy / sp;
+            tail_ctx tc = {q->col};
+            pp_line_fn(q->x - ux * L, q->y - uy * L, q->x, q->y, tail_fn, &tc);
+        } else {
+            pp_px(q->x, q->y, q->col);
+            if (q->size >= 2) {
+                pp_px(q->x + 1, q->y, q->col);
+                pp_px(q->x, q->y + 1, px_scale(q->col, 0.8f));
+                pp_px(q->x + 1, q->y + 1, px_scale(q->col, 0.7f));
+            }
+        }
+    }
 }

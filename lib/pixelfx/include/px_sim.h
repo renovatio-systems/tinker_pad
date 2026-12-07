@@ -38,12 +38,14 @@ void px_ps_update(px_particles *ps, float dt);
 // Draws the particles of one layer ("back": soft kinds and BACK-flagged; front: the rest) without the FIRE puffs,
 // which px_sim_draw() recolours down the effect's own ramp.
 void px_ps_draw(const px_particles *ps, int back_layer);
+// the same, leaving out every particle of kind skip (pass -1 to leave out none)
+void px_ps_draw_except(const px_particles *ps, int back_layer, int skip);
 // Draws everything in the original order: smoke and back particles, then the flames, then sparks and the rest.
 // layer: 0 back, 1 front (a particle system is drawn in both layers by the effect).
 void px_sim_draw(const px_particles *ps, const px_col *H, int front);
 
 // Rigid debris that tumbles, bounces and settles (the chunk kind).
-typedef struct { float x, y, vx, vy, a, va, s, g, drag, bounce, life, max, heat; uint8_t rest, dusted, shard; px_col col; } px_bit; // heat: 0..1, a molten rock; shard: a thin bit in col
+typedef struct { float x, y, vx, vy, a, va, s, g, drag, bounce, life, max, heat, pvy; uint8_t rest, dusted, shard, thud; px_col col; } px_bit; // heat: 0..1, a molten rock; shard: a thin bit in col
 #define PX_MAX_BITS 48
 typedef struct { px_bit list[PX_MAX_BITS]; int n; float ground; } px_bits;
 void px_bits_init(px_bits *b, float ground);

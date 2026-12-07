@@ -148,11 +148,13 @@ static px_col ramp_at(const px_col *r, int n, float t) {
 }
 
 // Draws the non-FIRE particles that belong to a layer (back: soft kinds and BACK-flagged; front: the rest).
-void px_ps_draw(const px_particles *ps, int back_layer) {
+void px_ps_draw(const px_particles *ps, int back_layer) { px_ps_draw_except(ps, back_layer, -1); }
+
+void px_ps_draw_except(const px_particles *ps, int back_layer, int skip) {
     const px_col *S = ps->sparks;
     for (int i = 0; i < ps->n; i++) {
         const px_particle *q = &ps->list[i];
-        if (q->k == PK_FIRE) continue;
+        if (q->k == PK_FIRE || (int)q->k == skip) continue;
         if (q->delay > 0) continue;
         int is_back = is_soft(q->k) || (q->flag & PF_BACK);
         if (is_back != (back_layer != 0)) continue;

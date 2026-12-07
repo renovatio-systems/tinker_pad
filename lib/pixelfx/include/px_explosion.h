@@ -18,7 +18,7 @@ void px_heat_ramp(const px_col FR[9], px_col out[10]);
 typedef struct { px_col light, body, shade, dust; } px_stone_t;
 px_stone_t px_stone(px_col c);
 // a rock (a debris bit): a lit side, a shaded side, an outline; molten when b->heat > 0
-void px_rock(const px_bit *b, const px_stone_t *st, const px_col FR[9]);
+void px_rock(const px_bit *b, const px_stone_t *st, const px_col *FR);
 
 // the floor under a blast: a burn that spreads out in a blink and cools through the heat ramp HR (n steps) to soot
 void px_scorch(const px_col *HR, int n, float t, float rx0, float cool, float fade, int rows);
@@ -64,6 +64,9 @@ float px_plume_ember(const px_plume_t *p);
 // a ring from r - w to r, coloured c, with per-pixel alpha alpha(v, angle, ctx) (v: 0 inner to 1 outer)
 typedef float (*px_ring_alpha)(float v, float ang, void *ctx);
 void px_ring_fa(float cx, float cy, float r, float w, px_col c, px_ring_alpha alpha, void *ctx);
+
+// the particles of one layer with the grit drawn as dirt in flight (streaks with a darker tail, or chips); back: no grit
+void px_dirt(const px_particles *ps, int back);
 
 // an ellipse coloured by fn(d, angle) with alpha a (the painter's ellipse, with its alpha)
 typedef px_col (*px_ell_fn)(float d, float ang, void *ctx);
