@@ -13,7 +13,7 @@ void px_set_speed(px_player_t *p, int percent) {
 
 // Per canvas row, the columns that hold something this frame (cur) and, joined with the last frame's, the ones that
 // may differ from what is on the screen (changed).
-#define ROWS 260
+#define ROWS 512 // rows the renderer tracks extents for; must match MAX_ROWS in px_core.c
 static int16_t cur_x0[ROWS], cur_x1[ROWS], chg_x0[ROWS], chg_x1[ROWS];
 static int fresh = 1; // the first frame of an effect: nothing earlier on the screen to compare with
 

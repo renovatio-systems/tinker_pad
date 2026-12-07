@@ -75,7 +75,7 @@ static void trace_glow(float x, float y, float r, px_col c, float k);
 static float light_k = 1;
 // The first and last column drawn on in each row this frame (min > max: nothing), so the player only has to look
 // at, and the screen only has to be sent, the part that holds something.
-#define MAX_ROWS 260
+#define MAX_ROWS 512 // the tallest canvas the painter tracks rows for (see ROWS in pixelfx.c)
 static int16_t xmn[MAX_ROWS], xmx[MAX_ROWS];
 static inline void touch(int sx, int sy) {
     if (sx < xmn[sy]) xmn[sy] = (int16_t)sx;
