@@ -15,7 +15,9 @@ extern const px_effect_t px_fx_flamethrower;
 extern const px_effect_t px_fx_spirit_flame;
 extern const px_effect_t px_fx_torch;
 extern const px_effect_t px_fx_implosion;
+extern const px_effect_t px_fx_cartoon_pow;
 extern const px_effect_t px_fx_plasma_explosion;
+extern const px_effect_t px_fx_smoke_bomb;
 
 const px_effect_t *const px_effects[] = {
     &px_fx_brazier, // brazier (112 x 148)
@@ -31,7 +33,9 @@ const px_effect_t *const px_effects[] = {
     &px_fx_spirit_flame, // spirit_flame (80 x 124)
     &px_fx_torch, // torch (72 x 120)
     &px_fx_implosion, // implosion (208 x 184)
+    &px_fx_cartoon_pow, // cartoon_pow (184 x 144)
     &px_fx_plasma_explosion, // plasma_explosion (224 x 200)
+    &px_fx_smoke_bomb, // smoke_bomb (260 x 176)
     (const px_effect_t *)0, // ends the list
 };
 

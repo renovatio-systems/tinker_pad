@@ -13,5 +13,7 @@ set(PIXELFX_FX_SOURCES
     ${CMAKE_CURRENT_LIST_DIR}/fx_spirit_flame.c
     ${CMAKE_CURRENT_LIST_DIR}/fx_torch.c
     ${CMAKE_CURRENT_LIST_DIR}/fx_implosion.c
+    ${CMAKE_CURRENT_LIST_DIR}/fx_cartoon_pow.c
     ${CMAKE_CURRENT_LIST_DIR}/fx_plasma_explosion.c
+    ${CMAKE_CURRENT_LIST_DIR}/fx_smoke_bomb.c
 )
