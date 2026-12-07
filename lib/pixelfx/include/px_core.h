@@ -67,7 +67,11 @@ px_col px_mix(px_col a, px_col b, float t);
 // An effect draws into a small canvas (its own pixels, not the screen's): a colour with an opacity for each
 // pixel, plus a separate layer of light that is added on top when the canvas is put over a backdrop.
 // Effects draw in local coordinates around their origin.
-#define PX_CANVAS_MAX 50400 // 244 x 210 (the meteor), the biggest effect: 6 bytes a pixel
+// The biggest canvas, in pixels, that the board holds (6 bytes a pixel). An effect bigger than this is not played (px_start
+// leaves it out). The PC test build may set it higher with -DPX_CANVAS_MAX=...
+#ifndef PX_CANVAS_MAX
+#define PX_CANVAS_MAX 51240 // 244 x 210 (the meteor), the biggest the fire effects need
+#endif
 
 void pp_begin(int w, int h, int ox, int oy);      // clears the canvas, puts the origin at (ox, oy)
 const uint16_t *pp_canvas(void);                  // w * h RGB565 colours

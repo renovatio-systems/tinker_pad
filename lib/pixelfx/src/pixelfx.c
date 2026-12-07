@@ -63,6 +63,11 @@ int px_strip_span(const px_player_t *p, int y0, int rows, int *x0, int *x1) {
 }
 
 void px_start(px_player_t *p, const px_effect_t *fx) {
+    if ((uint32_t)fx->w * fx->h > PX_CANVAS_MAX) { // too big for the canvas: nothing plays (see px_draw)
+        p->fx = NULL;
+        p->t = 0;
+        return;
+    }
     int s = PX_SCREEN_W / fx->w;
     int sh = PX_SCREEN_H / fx->h;
     if (sh < s) s = sh;
@@ -81,6 +86,7 @@ void px_start(px_player_t *p, const px_effect_t *fx) {
 
 int px_update(px_player_t *p, uint32_t dt_us) {
     const px_effect_t *fx = p->fx;
+    if (!fx) return 0;
     double dtd = (double)dt_us * 1e-6 * p->speed_pct / 100.0;
     float dt = (float)dtd;
     if (fx->step) { // simulated effects advance in steps of at most 1/120 s, so they look the same at any speed
@@ -130,6 +136,10 @@ static inline int screen_blend(int base, int light) { return base + light - ((ba
 
 void px_draw(const px_player_t *p, uint16_t *buf, int y0, int rows, px_backdrop_t bd) {
     const px_effect_t *fx = p->fx;
+    if (!fx) { // no effect (too big for the canvas): the backdrop alone, black when none is given
+        memset(buf, 0, (size_t)rows * PX_SCREEN_W * sizeof *buf);
+        return;
+    }
     if (bd == PX_BG_OWN) bd = (px_backdrop_t)fx->bg;
     const int scale = p->scale, w = fx->w, h = fx->h;
     const int ground_y = p->top + fx->oy * scale;
