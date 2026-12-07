@@ -205,10 +205,10 @@ void px_crater(const px_col *E, int n, float x, float r, float k, float a) {
 // ---- lobes, plumes and columns -------------------------------------------------------------------
 static px_col smoke_at(const px_col *SM, int nsm, int i) { return SM[i < 0 ? 0 : i >= nsm ? nsm - 1 : i]; }
 
-void px_lobe(float x, float y, float r, const px_col *FR, int nfr, const px_col *SM, int nsm, float fire, float glow, float a, int z_sign, int dark, int style) {
+void px_lobe(float x, float y, float r, const px_col *FR, int nfr, const px_col *SM, int nsm, float fire, float glow, float a, float z, int dark, int style) {
     if (r < 0.7f || a <= 0.01f) return;
     // z: -1 far .. 1 near; the far side sits a step darker
-    int back = z_sign < 0 ? 1 : 0;
+    int back = z < -0.35f ? 1 : 0;
     float rim = 1 - fminf(0.35f, 1.6f / r), seam = 1 - fminf(0.3f, 1.3f / r);
     float soft = 0.55f + 0.4f * (1 - fminf(1, a));
     int m = nsm, n = nfr;
@@ -263,14 +263,19 @@ void px_lobe(float x, float y, float r, const px_col *FR, int nfr, const px_col 
 
 static const float PLUME_DEFAULT_TUBE[2] = {8, 20};
 
-void px_plume_init(px_plume_t *p, px_rng *R) {
-    // the defaults of the original, with the lobes spread over the ring by a golden-ratio walk
+void px_plume_defaults(px_plume_t *p) {
+    memset(p, 0, sizeof *p);
+    p->x = 0; p->y = -20;
     p->rise = 100; p->tau = 1.2f; p->drift = 4;
     p->tube[0] = PLUME_DEFAULT_TUBE[0]; p->tube[1] = PLUME_DEFAULT_TUBE[1];
     p->ring[0] = 1; p->ring[1] = 18; p->grow = 0.9f; p->size[0] = 5; p->size[1] = 10; p->swell = 0.5f;
     p->spin = 2.4f; p->spinTau = 1.6f; p->heat = 1.15f; p->cool = 0.45f; p->under = 0.5f; p->tilt = 0.2f; p->squash = 0.7f;
     p->fade[0] = 4; p->fade[1] = 6; p->glow = 1; p->spread = 10; p->style = 0; p->inner = 0; p->hollow = 0;
-    if (p->n <= 0) p->n = 40;
+    p->n = 40;
+}
+
+void px_plume_init(px_plume_t *p, px_rng *R) {
+    // the lobes spread over the ring by a golden-ratio walk
     p->t = 0; p->roll = 0;
     for (int i = 0; i < p->n; i++) {
         float th = 2 * (float)M_PI * fmodf(i * 0.618034f + px_range(R, -0.08f, 0.08f), 1);
@@ -361,7 +366,7 @@ void px_plume_draw(px_plume_t *p, const px_col FR[9], const px_col *SM, int nsm,
         float glow = p->inner
             ? E * clampf((reach - e->d) / 0.45f, 0, 1) * (0.45f + 0.55f * fmaxf(0, -e->up)) * gv * p->glow
             : clampf((base + 0.45f) / 0.85f, 0, 1) * p->glow * (0.4f + 0.35f * fmaxf(0, -e->up) + 0.4f * e->c) * gv;
-        px_lobe(e->x, e->y, e->r, FR, 9, SM, nsm, fire, glow, fade * (0.82f + 0.18f * fire), e->z < 0 ? -1 : 1,
+        px_lobe(e->x, e->y, e->r, FR, 9, SM, nsm, fire, glow, fade * (0.82f + 0.18f * fire), e->z,
                 (age > 0.72f ? 1 : 0) + (p->hollow && e->up < -0.35f ? 1 : 0), p->style);
         if (fire > 0.25f) pp_glow(e->x, e->y, e->r * 1.25f + 2, FR[2], 0.07f * fire);
     }
@@ -445,4 +450,20 @@ void px_trail(const px_trail_pt *pts, int n, float t, const px_col FR[9], const 
             pp_disc_c(q->x, q->y - age * 6, r, smoke_at(SM, nsm, si), 0.55f * (1 - age));
         }
     }
+}
+
+typedef struct { float cx, cy, rx, ry, a; px_ell_fn fn; void *ctx; } ell_ctx;
+static px_col ell_shader(float x, float y, pp_out *out, void *ctx) {
+    const ell_ctx *e = ctx;
+    float dx = (x - e->cx) / e->rx, dy = (y - e->cy) / e->ry, d2 = dx * dx + dy * dy;
+    if (d2 > 1) return 0;
+    float d = sqrtf(d2), ang = atan2f(dy, dx);
+    out->a = e->a;
+    return e->fn(d, ang, e->ctx);
+}
+
+void px_ellipse(float cx, float cy, float rx, float ry, px_ell_fn fn, void *ctx, float a) {
+    if (rx <= 0 || ry <= 0) return;
+    ell_ctx e = {cx, cy, rx, ry, a, fn, ctx};
+    pp_shade(cx - rx, cy - ry, cx + rx, cy + ry, ell_shader, &e);
 }

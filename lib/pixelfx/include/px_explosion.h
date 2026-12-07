@@ -39,7 +39,7 @@ void px_dome(const px_col F[8], float x, float r, float k);
 void px_crater(const px_col *E, int n, float x, float r, float k, float a);
 
 // a lobe of a billowing cloud (see lobe() in _lib.js); FR fire ramp (9), SM smoke ramp (light to dark)
-void px_lobe(float x, float y, float r, const px_col *FR, int nfr, const px_col *SM, int nsm, float fire, float glow, float a, int z_sign, int dark, int style);
+void px_lobe(float x, float y, float r, const px_col *FR, int nfr, const px_col *SM, int nsm, float fire, float glow, float a, float z, int dark, int style);
 
 // a rolling fireball: lobes ride a vortex ring (see Plume in _lib.js)
 typedef struct {
@@ -50,6 +50,8 @@ typedef struct {
     float t, roll;
     struct { float th, ph, j, s, h, dx, dy, f, gv; } lobes[PX_PLUME_MAX];
 } px_plume_t;
+// the defaults of Plume in _lib.js: call before setting the caller's own fields, then px_plume_init for the lobes
+void px_plume_defaults(px_plume_t *p);
 void px_plume_init(px_plume_t *p, px_rng *R);
 void px_plume_update(px_plume_t *p, float dt);
 // the draw: FR fire ramp, SM smoke ramp, and mid() is drawn between the far and near lobes (or NULL)
@@ -58,6 +60,10 @@ void px_plume_draw(px_plume_t *p, const px_col FR[9], const px_col *SM, int nsm,
 void px_plume_shape(const px_plume_t *p, float t, float *x, float *y, float *tube, float *ring, float *g);
 float px_plume_hot(const px_plume_t *p);
 float px_plume_ember(const px_plume_t *p);
+
+// an ellipse coloured by fn(d, angle) with alpha a (the painter's ellipse, with its alpha)
+typedef px_col (*px_ell_fn)(float d, float ang, void *ctx);
+void px_ellipse(float cx, float cy, float rx, float ry, px_ell_fn fn, void *ctx, float a);
 
 // a rising column of lobes (see Column in _lib.js)
 typedef struct { float y, x, s, ph, a, v; } px_col_lobe;
