@@ -371,13 +371,13 @@ void px_band(float cx, float cy, float r, float sy, float th, float k, const px_
     }
 }
 
-void px_flare(float x, float y, float L, float k, const px_col ramp[4]) {
+void px_flare(float x, float y, float L, float k, const px_col *ramp, int n) {
     if (L < 1) return;
     for (int i = 0; i < 8; i++) {
         float an = i * PX_PI / 4, len = i % 4 == 0 ? L : i % 2 == 0 ? L * 0.6f : L * 0.3f, ca = cosf(an), sa = sinf(an);
         for (float d = 0; d <= len; d += 0.5f) {
             float u = d / len;
-            pp_dot(x + ca * d, y + sa * d, u < 0.35f ? PX_WHITE : u < 0.7f ? ramp[2] : ramp[1], u < 0.6f ? 1 : k * 1.5f * (1 - u) + 0.2f);
+            pp_dot(x + ca * d, y + sa * d, u < 0.35f ? PX_WHITE : u < 0.7f ? ramp[n - 2] : ramp[n - 3], u < 0.6f ? 1 : k * 1.5f * (1 - u) + 0.2f);
         }
     }
 }

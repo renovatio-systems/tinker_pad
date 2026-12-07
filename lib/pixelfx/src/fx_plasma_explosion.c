@@ -129,7 +129,7 @@ static void draw(float t_arg) {
     if (t < 0.07) pp_circle_c(0, 0, 9 - (float)t * 60, PX_WHITE);
     if (t < 0.25) {
         px_col fr[4] = {0, C[4], C[5], 0};
-        px_flare(0, 0, 52 * powf(1 - (float)t / 0.25f, 1.3f), 1 - (float)t / 0.25f, fr);
+        px_flare(0, 0, 52 * powf(1 - (float)t / 0.25f, 1.3f), 1 - (float)t / 0.25f, fr, 4);
     }
     // shock rings: a fast bright one, a slower violet one
     float u1 = (float)(t / 0.42);

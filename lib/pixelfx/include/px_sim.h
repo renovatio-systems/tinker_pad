@@ -68,7 +68,8 @@ void px_blazes_draw_back(const px_blazes *b);
 // with ramp (dark to bright, 4 colours). half: 0 the whole ring, 1 the far half, 2 the near half.
 void px_band(float cx, float cy, float r, float sy, float th, float k, const px_col ramp[4], int half, int hot);
 // An 8-ray flare, ramp dark to bright (4 colours).
-void px_flare(float x, float y, float L, float k, const px_col ramp[4]);
+// ramp: n steps, dark to bright; the far ray colours come from the second and third from the top (as in sim.js).
+void px_flare(float x, float y, float L, float k, const px_col *ramp, int n);
 // A filled disc, coloured c (the circle of the original).
 void pp_circle(float cx, float cy, float r, px_col c);
 

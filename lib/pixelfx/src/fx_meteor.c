@@ -273,7 +273,7 @@ static void draw(float t_arg) {
     double fr = (t - HIT) / 0.24;
     if (fr > 0 && fr < 1) {
         px_col fl[4] = {HOT[6], HOT[4], HOT[2], HOT[1]};
-        px_flare(0, -6, 44 * powf(1 - (float)fr, 1.4f), 1 - (float)fr, fl);
+        px_flare(0, -6, 44 * powf(1 - (float)fr, 1.4f), 1 - (float)fr, fl, 4);
     }
     px_lights_draw(&lights);
 }
