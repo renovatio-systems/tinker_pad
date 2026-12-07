@@ -43,7 +43,7 @@ void px_ps_draw(const px_particles *ps, int back_layer);
 void px_sim_draw(const px_particles *ps, const px_col *H, int front);
 
 // Rigid debris that tumbles, bounces and settles (the chunk kind).
-typedef struct { float x, y, vx, vy, a, va, s, g, drag, bounce, life, max; uint8_t rest, dusted; } px_bit;
+typedef struct { float x, y, vx, vy, a, va, s, g, drag, bounce, life, max, heat; uint8_t rest, dusted; } px_bit; // heat: 0..1, a molten rock
 #define PX_MAX_BITS 48
 typedef struct { px_bit list[PX_MAX_BITS]; int n; float ground; } px_bits;
 void px_bits_init(px_bits *b, float ground);
