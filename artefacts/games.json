@@ -241,6 +241,31 @@
           "sha256": "afbd10d710f46adfd257ad9dd5d226f9600c3bf0ad7de611699b365ba52528e6"
         }
       }
+    },
+    {
+      "id": "astrayuddha",
+      "name": "Astrayuddha",
+      "kind": "game",
+      "version": "1.0",
+      "description": "Rama or Laxmana shoots arrows at the Rakshasa over three levels, then at Ravana's ten heads. A shield blocks the fireballs.",
+      "branch": "astrayuddha",
+      "commit": "347c19f",
+      "images": {
+        "title": "docs/game/title.png",
+        "gameplay": "docs/game/gameplay.png"
+      },
+      "binaries": {
+        "rp2350": {
+          "file": "astrayuddha_rp2350.uf2",
+          "size": 515584,
+          "sha256": "4149ffbec13e885f0c784797ab8f8fae505c664ed6481b8133636ce52bf63c5e"
+        },
+        "rp2040": {
+          "file": "astrayuddha_rp2040.uf2",
+          "size": 523776,
+          "sha256": "e0bb99097e7d93d83bd1d2bc73a166b97a64cd50cda20e5730ec788931cac1d9"
+        }
+      }
     }
   ]
 }
