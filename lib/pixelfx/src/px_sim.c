@@ -1,5 +1,6 @@
 // Simulated particles, debris and lights: see px_sim.h.
 #include "px_sim.h"
+#include "px_paint.h"
 
 #include <string.h>
 
@@ -205,6 +206,37 @@ void px_ps_draw(const px_particles *ps, int back_layer) {
             pp_px(x, y, c);
             if (q->size > 1.5f) pp_px(x, y + 1, S[3]);
             pp_glow(x, y, 3 + q->size, c, 0.35f * k);
+            break;
+        }
+        case PK_MOTE: {
+            float len = fminf(16, 0.5f + sp * 0.026f) * q->size, a = k < 0.35f ? k / 0.35f : 1;
+            pp_line_alpha(x - ux * len, y - uy * len, x - ux * len * 0.35f, y - uy * len * 0.35f, px_scale(q->col, 0.55f), a);
+            pp_line_alpha(x - ux * len * 0.4f, y - uy * len * 0.4f, x, y, q->col, a);
+            pp_glow(x, y, 2.5f + q->size, q->col, 0.4f * k);
+            break;
+        }
+        case PK_FLAKE: {
+            float a = fminf(1, k * 3);
+            pp_dot(x, y, q->col, a);
+            if (q->size > 1.3f) {
+                static const int CX[4] = {1, -1, 0, 0}, CY[4] = {0, 0, 1, -1};
+                for (int i = 0; i < 4; i++) pp_dot(x + CX[i], y + CY[i], px_scale(q->col, 0.8f), a * 0.8f);
+            }
+            break;
+        }
+        case PK_VAPOUR: {
+            float r = q->size * (0.6f + (1 - k) * 0.9f);
+            pp_disc_c(x, y, r, q->col, powf(k, 1.3f) * 0.45f);
+            break;
+        }
+        case PK_STAR: { // a twinkling cross, arms set by size
+            float tw = 0.6f + 0.4f * sinf(ps->t * (8 + fmodf(q->seed, 5)) + q->seed);
+            if (q->size < 1) {
+                if (tw * k > 0.25f) pp_px(x, y, tw > 0.8f ? PX_WHITE : q->col);
+                pp_glow(x, y, 3, q->col, 0.4f * k * tw);
+                break;
+            }
+            pp_sparkle(x, y, q->size * tw * fminf(1, k * 3), q->col, px_scale(q->col, 0.75f), 0.5f * k * tw);
             break;
         }
         default: break;

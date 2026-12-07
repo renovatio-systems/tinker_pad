@@ -17,6 +17,7 @@ extern const px_effect_t px_fx_spirit_flame;
 extern const px_effect_t px_fx_torch;
 extern const px_effect_t px_fx_implosion;
 extern const px_effect_t px_fx_firework_burst;
+extern const px_effect_t px_fx_plasma_explosion;
 
 const px_effect_t *const px_effects[] = {
 #if 112 * 148 <= PX_CANVAS_MAX
@@ -60,6 +61,9 @@ const px_effect_t *const px_effects[] = {
 #endif
 #if 240 * 248 <= PX_CANVAS_MAX
     &px_fx_firework_burst, // firework_burst (240 x 248)
+#endif
+#if 224 * 200 <= PX_CANVAS_MAX
+    &px_fx_plasma_explosion, // plasma_explosion (224 x 200)
 #endif
     (const px_effect_t *)0, // ends the list when every effect is left out
 };
