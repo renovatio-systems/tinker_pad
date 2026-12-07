@@ -8,7 +8,7 @@
 #include "px_sim.h"
 
 #define PX_PLUME_MAX 64
-#define PX_COLUMN_MAX 64
+#define PX_COLUMN_MAX 128
 
 // a fire ramp of 9 steps from an 8-colour palette (dark to bright), and a heat ramp of 10 (the fire ramp, then cinders)
 void px_fire_ramp(const px_col F[8], px_col out[9]);
@@ -31,6 +31,10 @@ void px_fade_edges(px_particles *ps, float x0, float x1, float w, float y1);
 // soft light on the floor (an ellipse rx by ry), a translucent ellipse
 void px_pool(float x, float y, float rx, float ry, px_col c, float k);
 void px_haze(float x, float y, float rx, float ry, px_col c, float a);
+// the same with the colour and the alpha each a function of d (0 centre .. 1 rim)
+typedef px_col (*px_haze_col)(float d, void *ctx);
+typedef float (*px_haze_alpha)(float d, void *ctx);
+void px_haze_fn(float x, float y, float rx, float ry, px_haze_col cfn, px_haze_alpha afn, void *ctx);
 // light hugging the upper half of a circle of radius R at (x, y), falling off over w; box: x0, y0, x1, y1 (local)
 void px_glow_dome(float x, float y, float R, float w, px_col c, float k, float x0, float y0, float x1, float y1);
 // a hemisphere of white-hot air on the floor
@@ -48,6 +52,12 @@ typedef struct {
     float size[2];
     // state
     float t, roll;
+    px_rng *R;
+    // the rim frays (fray [t0, rate, t1] in _lib.js): late on, lobes on the outside shed puffs through on_fray
+    int has_fray;
+    float fray_t0, fray_rate, fray_t1;
+    void (*on_fray)(void *ctx, float x, float y, float r, float ux, float uy);
+    void *fray_ctx;
     struct { float th, ph, j, s, h, dx, dy, f, gv; } lobes[PX_PLUME_MAX];
 } px_plume_t;
 // the defaults of Plume in _lib.js: call before setting the caller's own fields, then px_plume_init for the lobes

@@ -277,6 +277,7 @@ void px_plume_defaults(px_plume_t *p) {
 void px_plume_init(px_plume_t *p, px_rng *R) {
     // the lobes spread over the ring by a golden-ratio walk
     p->t = 0; p->roll = 0;
+    p->R = R;
     for (int i = 0; i < p->n; i++) {
         float th = 2 * (float)M_PI * fmodf(i * 0.618034f + px_range(R, -0.08f, 0.08f), 1);
         float ph = 2 * (float)M_PI * (i + px_range(R, -0.35f, 0.35f)) / p->n;
@@ -343,6 +344,21 @@ static int plume_lobes_at(const px_plume_t *p, float t, lobe_at_t *list) {
 void px_plume_update(px_plume_t *p, float dt) {
     p->t += dt;
     p->roll += p->spin * (0.12f + 0.88f * expf(-p->t / p->spinTau)) * dt;
+    // late on, the rim frays: lobes on the outside shed small puffs that drift off and thin
+    if (p->has_fray && p->on_fray && p->t > p->fray_t0 && p->t < p->fray_t1) {
+        float sx, sy, stube, sring, sg;
+        px_plume_shape(p, p->t, &sx, &sy, &stube, &sring, &sg);
+        float k = p->fray_rate * dt * px_smooth(p->fray_t0, p->fray_t0 + 1, p->t);
+        lobe_at_t list[PX_PLUME_MAX];
+        int nl = plume_lobes_at(p, p->t, list);
+        for (int i = 0; i < nl; i++) {
+            const lobe_at_t *e = &list[i];
+            if (e->out < 0.2f || !px_chance(p->R, k * e->fade)) continue;
+            float ux = e->x - sx, uy = e->y - sy, l = hypotf(ux, uy);
+            if (l == 0) l = 1;
+            p->on_fray(p->fray_ctx, e->x + (ux / l) * e->r * 0.6f, e->y + (uy / l) * e->r * 0.6f, e->r, ux / l, uy / l);
+        }
+    }
 }
 
 void px_plume_draw(px_plume_t *p, const px_col FR[9], const px_col *SM, int nsm, void (*mid)(void *), void *ctx) {
@@ -513,4 +529,16 @@ void px_dirt(const px_particles *ps, int back) {
             }
         }
     }
+}
+
+typedef struct { float x, y, rx, ry; px_haze_col cfn; px_haze_alpha afn; void *ctx; } haze_fn_ctx;
+void px_haze_fn(float x, float y, float rx, float ry, px_haze_col cfn, px_haze_alpha afn, void *ctx) {
+    if (rx < 0.5f || ry < 0.5f) return;
+    for (int py = (int)floorf(y - ry); py <= (int)ceilf(y + ry); py++)
+        for (int px = (int)floorf(x - rx); px <= (int)ceilf(x + rx); px++) {
+            float dx = (px + 0.5f - x) / rx, dy = (py + 0.5f - y) / ry, d2 = dx * dx + dy * dy;
+            if (d2 > 1) continue;
+            float d = sqrtf(d2);
+            pp_blend((float)px, (float)py, cfn(d, ctx), afn(d, ctx));
+        }
 }
