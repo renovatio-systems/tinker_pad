@@ -70,7 +70,15 @@
           "size": 1771520,
           "sha256": "956d219cf9ed8861706617436df89718b725e6c863b1106e6dec850afda0dd0d"
         }
-      }
+      },
+      "fonts": [
+        {
+          "name": "Mountains of Christmas",
+          "designer": "Crystal Kluge",
+          "copyright": "Font Diner, Inc DBA Tart Workshop",
+          "licence": "SIL Open Font License 1.1"
+        }
+      ]
     },
     {
       "id": "ninja_invasion",
