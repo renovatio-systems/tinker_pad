@@ -1,6 +1,6 @@
 # Griffin Rescue
 
-A silly Christmas action game for the Tinker Pad. The zombie elves have stolen Santa's Griffin, and you ride out along a snowy road that scrolls from right to left, blasting the elves that shamble in from the right while braziers and campfires roll past in the snow. Pick one of four school houses, each with its own weapon, and a hero to ride: Santa on his Harley Davidson, or one of three teachers. Score enough in time and the Griffin is rescued. The title scene is a port of [xmas93](https://github.com/RobertSundling/xmas93), a Christmas animation Robert Sundling made on Christmas Eve 1993 for MS-DOS, and all the text is in a flowing script face.
+A silly Christmas action game for the Tinker Pad. The zombie elves have stolen Santa's Griffin, and you ride out along a snowy road that scrolls from right to left, blasting the elves that shamble in from the right while braziers and campfires roll past in the snow. Pick one of four school houses, each with its own weapon, and a hero to ride: Santa on his Harley Davidson, or one of three teachers. Score enough in time and the Griffin is rescued. The title scene shows the school picture with the sleigh and reindeer from [xmas93](https://github.com/RobertSundling/xmas93), a Christmas animation Robert Sundling made on Christmas Eve 1993 for MS-DOS, and all the text is in a flowing script face.
 
 <p align="center">
   <img src="docs/game/title.png" alt="Title screen" width="48%">
@@ -67,7 +67,8 @@ The story scenes are four 480 x 320 pictures with 32 colours each, kept in flash
 
 ## Credits
 
-- Title animation: [xmas93](https://github.com/RobertSundling/xmas93) by Robert Sundling (MIT), art in `src/xmas_art.c`.
+- Title animation: the sleigh and reindeer from [xmas93](https://github.com/RobertSundling/xmas93) by Robert Sundling (MIT), art in `src/xmas_art.c`.
+- Title background: the school picture `title.png`, converted to 256 colours by `tools/make_title_bg.py` into `src/title_bg.c`.
 - Fireball, flamethrower, fire tornado, spirit flame, brazier and campfire: [pixelfx](https://github.com/patch-gg/pixelfx) by Patch (MIT), ported to C in `lib/pixelfx`.
 - Lettering: Mountains of Christmas by Crystal Kluge (Font Diner, Inc. / Tart Workshop), Bold and Regular, used for all the game's text and turned into bitmaps in `src/gothic.c`, `src/title_name.h` and `src/overlay_text.h`. Licence: SIL Open Font License 1.1.
 - Sprites: a 16-bit pixel-art pack, in `src/sprite_art.c`.
