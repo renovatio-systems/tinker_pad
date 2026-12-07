@@ -7,7 +7,7 @@
 #include "px_core.h"
 #include "px_sim.h"
 
-#define PX_PLUME_MAX 40
+#define PX_PLUME_MAX 64
 #define PX_COLUMN_MAX 64
 
 // a fire ramp of 9 steps from an 8-colour palette (dark to bright), and a heat ramp of 10 (the fire ramp, then cinders)
