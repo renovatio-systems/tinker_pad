@@ -12,6 +12,7 @@
 #define COL_RED     RGB565(220, 32, 40)
 #define COL_DKRED   RGB565(120, 16, 24)
 #define COL_WHITE   RGB565(255, 255, 255)
+#define COL_BLACK   RGB565(0, 0, 0)
 #define COL_GOLD    RGB565(255, 210, 40)
 #define COL_SNOW    RGB565(232, 238, 250)
 

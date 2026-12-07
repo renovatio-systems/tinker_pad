@@ -15,6 +15,7 @@
 #include "game.h"
 #include "gfx.h"
 #include "pico/stdlib.h"
+#include "title_bg.h"
 #include "xmas_art.h"
 
 #define ORIG_W 320
@@ -55,8 +56,7 @@ static void sprite_set(int i, const xa_picture_t *pic, int k) {
 // The lettering is two blackletter bitmaps (title_name.h): "Merry Christmas" and the game's name, "Griffin Rescue".
 #define MERRY_Y 22  // "Merry Christmas", big, on top
 #define NAME_Y 98   // then the name
-#define PROMPT "Press Set"
-#define PROMPT_Y 250
+#define PROMPT_Y 250 // the "Press Set" prompt (title_prompt in title_name.h), bold, drawn as a picture
 
 // ---- The script ------------------------------------------------------------------------------
 enum { P_INTRO, P_FLIGHT1, P_PAUSE1, P_FLASH, P_NAME, P_FLIGHT, P_REST };
@@ -123,7 +123,7 @@ void title_init(void) {
 static void step(void) {
     switch (phase) {
     case P_INTRO: // the empty night sky for two seconds
-        if (++count >= 40) { start_flight(81); phase = P_FLIGHT1; }
+        if (++count >= 40) { start_flight(60); phase = P_FLIGHT1; } // up in the sky, above the roofs
         break;
 
     case P_FLIGHT1:
@@ -174,7 +174,7 @@ void title_update(void) {
     int on = name_shown == 2 && ((now / 500000) & 1);
     if (on != prompt_on) {
         prompt_on = on;
-        dirty_mark(0, PROMPT_Y - 2, GAME_W - 1, PROMPT_Y + gothic_small.height + 2);
+        dirty_mark(0, PROMPT_Y - 2, GAME_W - 1, PROMPT_Y + TITLE_PROMPT_H + 2);
     }
 
     // whatever flies is redrawn where it is (and, from the last tick's marks, where it was)
@@ -201,8 +201,8 @@ void title_draw(uint16_t *buf, int y0, int rows) {
     for (int r = 0; r < rows; r++) {
         int y = y0 + r, sy = ymap[y];
         uint16_t *out = buf + r * GAME_W;
-        const uint8_t *bg = xa_back.px + sy * ORIG_W;
-        for (int x = 0; x < GAME_W; x++) out[x] = pal[bg[xmap[x]]];
+        const uint8_t *bg = tbg_px + y * GAME_W; // the title.png background, full size, its own palette
+        for (int x = 0; x < GAME_W; x++) out[x] = tbg_pal[bg[x]];
         for (int i = 0; i < N_SPRITES; i++) {
             const sprite_t *s = &spr[i];
             if (!s->shown) continue;
@@ -220,10 +220,9 @@ void title_draw(uint16_t *buf, int y0, int rows) {
             }
         }
     }
-    if (name_shown) { // the game's name, centred on two lines: a dark red flash first, then solid red
+    if (name_shown) { // the game's name, in the top spot: a dark red flash first, then solid red
         uint16_t c = name_shown == 1 ? COL_DKRED : COL_RED;
-        gfx_bitmap((GAME_W - TITLE_NAME_W) / 2, NAME_Y, title_name, TITLE_NAME_W, TITLE_NAME_H, c);
-        gfx_bitmap((GAME_W - TITLE_MERRY_W) / 2, MERRY_Y, title_merry, TITLE_MERRY_W, TITLE_MERRY_H, name_shown == 1 ? COL_DKRED : COL_WHITE);
+        gfx_bitmap((GAME_W - TITLE_NAME_W) / 2, MERRY_Y, title_name, TITLE_NAME_W, TITLE_NAME_H, c);
     }
-    if (prompt_on) gfx_text_centred(PROMPT_Y, PROMPT, COL_WHITE, &gothic_small);
+    if (prompt_on) gfx_bitmap((GAME_W - TITLE_PROMPT_W) / 2, PROMPT_Y, title_prompt, TITLE_PROMPT_W, TITLE_PROMPT_H, COL_BLACK);
 }
