@@ -23,10 +23,10 @@ Every hit does one point of damage, so the gift-box-helmet elves need two hits a
 
 | House | Weapon | How it works |
 |---|---|---|
-| Sumach (green) | Tornado streak | Press MID: a green streak runs the whole lane and burns every elf it passes once. About 1.2 s to reload, shown by the meter on the scoreboard. |
-| Whiteleaf (yellow) | Flamethrower | Hold MID: a short jet burns everything in front of you. After 2.5 s it overheats and must cool all the way down; the meter shows the heat. |
-| Kimble (red) | Fireball | Press MID: a fast fireball down your lane, about 0.3 s between throws. Quick and simple. |
-| Chequers (blue) | Spirit wisp | Press MID: a blue wisp flies straight down your lane and stops at the first elf it hits, about 0.5 s between wisps. |
+| Sumach (green) | Tornado streak | Press MID: a green whoosh zooms down the whole lane and spins every elf it passes once. About 1.2 s to reload, shown by the meter on the scoreboard. |
+| Whiteleaf (yellow) | Flamethrower | Hold MID: a big, hot jet of fire burns everything in front of you. After 2.5 s it gets too hot and must cool all the way down; the meter shows the heat. |
+| Kimble (red) | Fireball | Press MID: a big fireball zooms down your lane, about 0.3 s between throws. Fast, simple and super sure. |
+| Chequers (blue) | Spirit wisp | Press MID: a blue sparkle floats straight down your lane and stops at the first elf it hits, about 0.5 s between sparkles. |
 
 ## Heroes
 
@@ -69,6 +69,6 @@ The story scenes are four 480 x 320 pictures with 32 colours each, kept in flash
 
 - Title animation: [xmas93](https://github.com/RobertSundling/xmas93) by Robert Sundling (MIT), art in `src/xmas_art.c`.
 - Fireball, flamethrower, fire tornado, spirit flame, brazier and campfire: [pixelfx](https://github.com/patch-gg/pixelfx) by Patch (MIT), ported to C in `lib/pixelfx`.
-- Lettering: Last Christmas Bold by Måns Grebäck (personal use only licence), as bitmaps in `src/gothic.c`, `src/title_name.h` and `src/overlay_text.h`. Its demo version has an advert in place of the digits, so the numbers are from UnifrakturCook Bold by j. 'mach' wust (SIL Open Font License 1.1).
+- Lettering: Mountains of Christmas by Crystal Kluge (Font Diner, Inc. / Tart Workshop), Bold and Regular, used for all the game's text and turned into bitmaps in `src/gothic.c`, `src/title_name.h` and `src/overlay_text.h`. Licence: SIL Open Font License 1.1.
 - Sprites: a 16-bit pixel-art pack, in `src/sprite_art.c`.
 - Cutscene pictures and the teacher pictures: generated pixel art, in `src/cutscene_art.c` and `src/hero_art.c`.
