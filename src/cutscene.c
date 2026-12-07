@@ -6,38 +6,60 @@
 #include "cutscene_art.h"
 #include "dirty.h"
 #include "gfx.h"
+#include "hero.h"
 #include "house.h"
 #include "pico/stdlib.h"
 #include "sprites.h"
 
-#define BAND_Y 246 // the dark band the words sit on
+#define HOLD_TICKS 150 // the end cutscene stays up for 5 s at 30 ticks a second before a press counts
+#define TEXT_Y 126     // the first line of words on the black screen, so the two lines are centred; the second goes 44 below
 
-static int scene, house_no, prompt_on;
+// Each scene has two steps: the words on a black screen (phase 0), then the picture alone (phase 1). A press moves from 0 to 1, and
+// another press from 1 moves on to the next scene.
+static int scene, house_no, hero_no, prompt_on, ticks, phase;
 static char line1[48], line2[48];
 
-void cutscene_init(int n, int house) {
+// The pictures have no rider, so the hero is named in the words.
+void cutscene_init(int n, int house, int hero) {
     scene = n;
     house_no = house;
+    hero_no = hero;
     prompt_on = 0;
+    ticks = 0;
+    phase = 0;
     switch (n) {
-    case 0: strcpy(line1, "On Christmas Eve the zombie elves"); strcpy(line2, "stole Santa's Griffin."); break;
+    case 0: strcpy(line1, "On Christmas Eve the zombie elves"); strcpy(line2, "stole our Griffin."); break;
     case 1:
-        snprintf(line1, sizeof line1, "House %s rides out", houses[house].name);
-        strcpy(line2, "to bring her home.");
+        snprintf(line1, sizeof line1, "%s sets out,", heroes[hero].name);
+        snprintf(line2, sizeof line2, "for House %s, to bring her home.", houses[house].name);
         break;
-    case 2: strcpy(line1, "They hold her in their"); strcpy(line2, "candy fortress."); break;
-    default: strcpy(line1, "The Griffin is free!"); strcpy(line2, "Merry Christmas."); break;
+    case 2:
+        snprintf(line1, sizeof line1, "%s heads up to the", heroes[hero].name);
+        strcpy(line2, "candy fortress.");
+        break;
+    default:
+        snprintf(line1, sizeof line1, "%s brings the Griffin home!", heroes[hero].name);
+        strcpy(line2, "Merry Christmas.");
+        break;
     }
     dirty_all();
 }
 
 int cutscene_update(uint8_t pressed) {
+    if (ticks < HOLD_TICKS) ticks++;
+    if (scene == 3 && ticks < HOLD_TICKS) return 0; // the end scene ignores presses for its first 5 s
     int on = (time_us_64() / 500000) & 1;
     if (on != prompt_on) {
         prompt_on = on;
         dirty_mark(GAME_W - 200, 4, GAME_W - 1, 34);
     }
-    return (pressed & (JOY_SET | JOY_MID)) != 0;
+    if (!(pressed & (JOY_SET | JOY_MID))) return 0;
+    if (phase == 0) { // the words are read: show the picture on its own
+        phase = 1;
+        dirty_all();
+        return 0;
+    }
+    return 1; // the picture has been seen: time for the next scene
 }
 
 // ---- The stand-in pictures -------------------------------------------------------------------------------
@@ -111,19 +133,24 @@ static void placeholder(int n) {
 
 void cutscene_draw(uint16_t *buf, int y0, int rows) {
     gfx_begin(buf, y0, rows);
-    const cs_art_t *art = cs_art[scene];
-    if (art) {
-        for (int r = 0; r < rows; r++) {
-            uint16_t *out = buf + r * GAME_W;
-            const uint8_t *px = art->px + (y0 + r) * GAME_W;
-            for (int x = 0; x < GAME_W; x++) out[x] = art->pal[px[x]];
+    if (phase == 0) { // the words on black, with the house colour along the top and bottom edges
+        gfx_fill(0, 0, GAME_W, GAME_H, RGB565(0, 0, 0));
+        gfx_fill(0, 0, GAME_W, 3, houses[house_no].col);
+        gfx_fill(0, GAME_H - 3, GAME_W, 3, houses[house_no].col);
+        if (scene == 1 || scene == 2) sp_hero(hero_no, (GAME_W - 84) / 2, 40, 0); // the rider, above the words, background left transparent
+        gfx_text_centred(TEXT_Y, line1, COL_WHITE, &gothic_small);
+        gfx_text_centred(TEXT_Y + 44, line2, COL_WHITE, &gothic_small);
+    } else { // the picture alone
+        const cs_art_t *art = cs_art[scene];
+        if (art) {
+            for (int r = 0; r < rows; r++) {
+                uint16_t *out = buf + r * GAME_W;
+                const uint8_t *px = art->px + (y0 + r) * GAME_W;
+                for (int x = 0; x < GAME_W; x++) out[x] = art->pal[px[x]];
+            }
+        } else {
+            placeholder(scene);
         }
-    } else {
-        placeholder(scene);
     }
-    gfx_fill(0, BAND_Y, GAME_W, GAME_H - BAND_Y, RGB565(8, 8, 20));
-    gfx_fill(0, BAND_Y, GAME_W, 2, houses[house_no].col);
-    gfx_text_centred(BAND_Y + 12, line1, COL_WHITE, &gothic_small);
-    gfx_text_centred(BAND_Y + 40, line2, COL_WHITE, &gothic_small);
     if (prompt_on) gfx_text_right(GAME_W - 8, 4, "Set to go on", COL_GOLD, &gothic_small);
 }

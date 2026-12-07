@@ -88,7 +88,7 @@ void game_update(uint8_t held, uint8_t pressed) {
         if (h >= 0) {
             chosen_hero = h;
             story_n = 0;
-            cutscene_init(0, chosen_house);
+            cutscene_init(0, chosen_house, chosen_hero);
             enter(SC_STORY);
         }
         break;
@@ -101,7 +101,7 @@ void game_update(uint8_t held, uint8_t pressed) {
             } else if (story_n == 3) {
                 enter(SC_WIN);
             } else {
-                cutscene_init(++story_n, chosen_house);
+                cutscene_init(++story_n, chosen_house, chosen_hero);
                 dirty_all();
             }
         }
@@ -125,7 +125,7 @@ void game_update(uint8_t held, uint8_t pressed) {
         play_mark();
         if (result == PLAY_WON) {
             story_n = 3; // the Griffin is rescued
-            cutscene_init(3, chosen_house);
+            cutscene_init(3, chosen_house, chosen_hero);
             enter(SC_STORY);
         } else if (result != PLAY_GOING) {
             out_of_time = result == PLAY_TIME;

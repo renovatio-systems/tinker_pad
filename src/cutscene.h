@@ -8,7 +8,7 @@
 
 #define CUTSCENES 4
 
-void cutscene_init(int n, int house);
+void cutscene_init(int n, int house, int hero);
 // Returns 1 when SET (or MID) is pressed: time for the next scene.
 int cutscene_update(uint8_t pressed);
 void cutscene_draw(uint16_t *buf, int y0, int rows);
