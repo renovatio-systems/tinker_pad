@@ -1,4 +1,6 @@
 // The fire helpers: see px_fire.h.
+// Parts adapted from Sprite Fusion's open-source pixel art VFX (https://www.spritefusion.com/pixel-art-vfx),
+// MIT License, Copyright (c) 2026 Hugo Duprez.
 #include "px_fire.h"
 
 #include <string.h>
