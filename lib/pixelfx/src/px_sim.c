@@ -381,3 +381,13 @@ void px_flare(float x, float y, float L, float k, const px_col *ramp, int n) {
         }
     }
 }
+
+void px_bits_draw_shards(const px_bits *b) {
+    for (int i = 0; i < b->n; i++) {
+        const px_bit *q = &b->list[i];
+        if (!q->shard) continue;
+        float a = fminf(1, q->life / 0.4f), ca = cosf(q->a), sa = sinf(q->a);
+        for (float d = -q->s / 2; d <= q->s / 2 + 1e-4f; d += 0.5f)
+            pp_dot(q->x + ca * d, q->y + sa * d, d > q->s / 2 - 0.6f ? PX_WHITE : q->col, a);
+    }
+}

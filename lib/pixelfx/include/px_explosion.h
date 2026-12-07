@@ -61,6 +61,10 @@ void px_plume_shape(const px_plume_t *p, float t, float *x, float *y, float *tub
 float px_plume_hot(const px_plume_t *p);
 float px_plume_ember(const px_plume_t *p);
 
+// a ring from r - w to r, coloured c, with per-pixel alpha alpha(v, angle, ctx) (v: 0 inner to 1 outer)
+typedef float (*px_ring_alpha)(float v, float ang, void *ctx);
+void px_ring_fa(float cx, float cy, float r, float w, px_col c, px_ring_alpha alpha, void *ctx);
+
 // an ellipse coloured by fn(d, angle) with alpha a (the painter's ellipse, with its alpha)
 typedef px_col (*px_ell_fn)(float d, float ang, void *ctx);
 void px_ellipse(float cx, float cy, float rx, float ry, px_ell_fn fn, void *ctx, float a);

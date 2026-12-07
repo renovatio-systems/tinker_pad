@@ -43,12 +43,14 @@ void px_ps_draw(const px_particles *ps, int back_layer);
 void px_sim_draw(const px_particles *ps, const px_col *H, int front);
 
 // Rigid debris that tumbles, bounces and settles (the chunk kind).
-typedef struct { float x, y, vx, vy, a, va, s, g, drag, bounce, life, max, heat; uint8_t rest, dusted; } px_bit; // heat: 0..1, a molten rock
+typedef struct { float x, y, vx, vy, a, va, s, g, drag, bounce, life, max, heat; uint8_t rest, dusted, shard; px_col col; } px_bit; // heat: 0..1, a molten rock; shard: a thin bit in col
 #define PX_MAX_BITS 48
 typedef struct { px_bit list[PX_MAX_BITS]; int n; float ground; } px_bits;
 void px_bits_init(px_bits *b, float ground);
 void px_bits_add(px_bits *b, float x, float y, float vx, float vy, float g, float drag, float bounce, float life, float a, float va, float s);
 void px_bits_update(px_bits *b, float dt);
+// the thin shards (a line of dots, a white tip) of the bits flagged shard
+void px_bits_draw_shards(const px_bits *b);
 
 // Lights that flare and die.
 typedef struct { float x, y, r, k, life, max; px_col color; } px_light;

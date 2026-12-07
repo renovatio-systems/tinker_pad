@@ -467,3 +467,20 @@ void px_ellipse(float cx, float cy, float rx, float ry, px_ell_fn fn, void *ctx,
     ell_ctx e = {cx, cy, rx, ry, a, fn, ctx};
     pp_shade(cx - rx, cy - ry, cx + rx, cy + ry, ell_shader, &e);
 }
+
+typedef struct { float cx, cy, r, r0, w; px_col c; px_ring_alpha alpha; void *ctx; } ringfa_ctx;
+static px_col ringfa_shader(float x, float y, pp_out *out, void *ctx) {
+    const ringfa_ctx *q = ctx;
+    float dx = x - q->cx, dy = y - q->cy, d2 = dx * dx + dy * dy;
+    if (d2 > q->r * q->r || d2 < q->r0 * q->r0) return 0;
+    float denom = q->r - q->r0;
+    float v = q->w > 0 ? (sqrtf(d2) - q->r0) / (denom ? denom : 1) : 1, ang = atan2f(dy, dx);
+    out->a = q->alpha(v, ang, q->ctx);
+    return q->c;
+}
+
+void px_ring_fa(float cx, float cy, float r, float w, px_col c, px_ring_alpha alpha, void *ctx) {
+    float r0 = fmaxf(0, r - w);
+    ringfa_ctx q = {cx, cy, r, r0, w, c, alpha, ctx};
+    pp_shade(cx - r, cy - r, cx + r, cy + r, ringfa_shader, &q);
+}
