@@ -2,6 +2,8 @@
 // rocks that tumble and settle, smoke that swells and thins, lights that flare and die. A C port of
 // pixelfx/core/sim.js (Patch, MIT; adapted from Hugo Duprez's open-source pixel art VFX, MIT, Copyright (c) 2026
 // Hugo Duprez). Units are effect pixels and seconds.
+// Parts adapted from Sprite Fusion's open-source pixel art VFX (https://www.spritefusion.com/pixel-art-vfx),
+// MIT License, Copyright (c) 2026 Hugo Duprez.
 #ifndef PX_SIM_H
 #define PX_SIM_H
 

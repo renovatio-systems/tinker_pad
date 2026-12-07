@@ -2,6 +2,8 @@
 // shell, shock rings in and out of depth, lightning arcs crackling off it.
 // Ported from pixelfx/fx/explosions/plasma-explosion.js (Patch, MIT; the release and the arcs are adapted from Sprite
 // Fusion's open-source energy, MIT, Copyright (c) 2026 Hugo Duprez).
+// Parts adapted from Sprite Fusion's open-source pixel art VFX (https://www.spritefusion.com/pixel-art-vfx),
+// MIT License, Copyright (c) 2026 Hugo Duprez.
 #include <math.h>
 #include <string.h>
 

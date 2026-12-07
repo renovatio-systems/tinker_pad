@@ -1,6 +1,8 @@
 // Spirit flame: a cold ghost fire: a teardrop of flame with a wave climbing it, a hollow heart, bright strands drifting
 // up through it, curls breaking off the tips and cold sparks that twinkle.
 // Ported from pixelfx/fx/fire/spirit-flame.js (Patch, MIT).
+// Parts adapted from Sprite Fusion's open-source pixel art VFX (https://www.spritefusion.com/pixel-art-vfx),
+// MIT License, Copyright (c) 2026 Hugo Duprez.
 #include <math.h>
 #include <stdlib.h>
 

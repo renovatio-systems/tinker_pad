@@ -1,4 +1,6 @@
 // Simulated particles, debris and lights: see px_sim.h.
+// Parts adapted from Sprite Fusion's open-source pixel art VFX (https://www.spritefusion.com/pixel-art-vfx),
+// MIT License, Copyright (c) 2026 Hugo Duprez.
 #include "px_sim.h"
 #include "px_paint.h"
 
