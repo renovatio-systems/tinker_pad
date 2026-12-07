@@ -1,4 +1,4 @@
-add_executable(tinker_pad main.c game.c title.c play.c house.c hero.c hero_art.c cutscene.c cutscene_art.c fires.c sprites.c sprite_art.c gothic.c gfx.c dirty.c xmas_art.c input.c led.c)
+add_executable(tinker_pad main.c game.c title.c play.c house.c hero.c hero_art.c cutscene.c cutscene_art.c fires.c sprites.c sprite_art.c candy_cane.c candy_fortress.c gothic.c gfx.c dirty.c xmas_art.c input.c led.c)
 
 # cmake -DFPS_REPORT=1 prints the frame rate, and where the time goes, over USB serial once a second.
 option(FPS_REPORT "print fps over USB serial" OFF)

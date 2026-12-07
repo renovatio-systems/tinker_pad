@@ -7,6 +7,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "candy_cane.h"
+#include "candy_fortress.h"
 #include "dirty.h"
 #include "fires.h"
 #include "game.h"
@@ -29,9 +31,14 @@
 
 #define WIN_SCORE        500    // reach this score...
 #define WIN_TIME_S       180    // ...within this many seconds and the Griffin is rescued
+#define FORT_SCORE       400    // from this score the candy fortress slides in on the right of the road
+#define RIDE_FRAMES      45     // then, once the goal is reached, Santa rides into its gate for 1.5 s before the rescue
+#define CANE_GAP         96     // candy canes stand along the back of the road, this far apart
+#define CANE_BASE        (ROAD_TOP + 2) // their feet on the snow bank at the top of the road
+#define FORT_Y           (ROAD_TOP - 4) // the top of the fortress
 
-#define SWING_FRAMES     9      // 0.3 s from the start of one fireball to the next (Kimble)
-#define FB_REACH       78     // pixels in front of the bike
+#define SWING_FRAMES     8      // about 0.27 s from the start of one fireball to the next (Kimble), was 0.3 s
+#define FB_REACH       100    // pixels in front of the bike (Kimble's fireball, was 78)
 #define FB_REACH_BIG   128
 #define COCOA_FRAMES     150    // the bigger fireballs last 5 s
 #define FB_SCALE         2.0f   // how big the fireball is drawn, as a multiple of its picture
@@ -101,6 +108,9 @@ static flake_t flakes[N_FLAKES];
 static int lane, lane_target;
 static float santa_y;      // the bike's feet, easing toward the lane
 static float speed, road_off;
+static float cane_off;     // the candy canes scroll with the road, on their own wrap
+static int fort_show;      // frames the fortress has been sliding in / standing there
+static int win_t;          // frames of the ride into the gate, once the goal is reached
 static int hearts, score, combo, combo_t;
 static int swing_t, swing_id, big_t, cooldown;
 static int shake_t, flash_t;
@@ -136,6 +146,8 @@ void play_init(int h, int hr) {
     santa_y = (float)LANE_FEET(1);
     speed = SPEED_START;
     road_off = 0;
+    cane_off = 0;
+    fort_show = win_t = 0;
     hearts = HEARTS_MAX;
     score = 0;
     combo = 1;
@@ -250,7 +262,7 @@ static void swing_hits(void) {
         if (!in_lane) continue;
         if (e->x + ELF_W * ART < SANTA_FRONT - 10 || e->x > SANTA_FRONT + reach) continue;
         e->hit_swing = (uint8_t)swing_id;
-        hurt_elf(e);
+        kill_elf(e); // Kimble's fireball goes through a gift-box helmet in one blow
     }
 }
 
@@ -392,6 +404,9 @@ int play_update(uint8_t held, uint8_t pressed) {
     if (speed > SPEED_MAX) speed = SPEED_MAX;
     road_off += speed;
     if (road_off >= 2 * DASH) road_off -= 2 * DASH;
+    cane_off += speed;
+    if (cane_off >= CANE_GAP) cane_off -= CANE_GAP;
+    if (score >= FORT_SCORE && fort_show < 1000) fort_show++;
 
     // the weapon
     update_weapon(held, pressed);
@@ -479,6 +494,10 @@ int play_update(uint8_t held, uint8_t pressed) {
     if (shake_t > 0) shake_t--;
     if (flash_t > 0) flash_t--;
     if (won) {
+        if (win_t < RIDE_FRAMES) { // Santa rides into the fortress first
+            win_t++;
+            return PLAY_GOING;
+        }
         if (score > best_score) best_score = score;
         return PLAY_WON;
     }
@@ -506,6 +525,20 @@ static int fireball_at(int l, int *hx, int *hy, float *scale) {
     return 1;
 }
 
+// The fortress's left edge: it slides in from the right over a second, then stays on the right of the road.
+static int fort_left(void) {
+    int slide = (CANDY_FORTRESS_WIDTH + 4) * fort_show / 30;
+    if (slide > CANDY_FORTRESS_WIDTH + 4) slide = CANDY_FORTRESS_WIDTH + 4;
+    return GAME_W - slide;
+}
+
+// Santa's x: his place on the road, or, once the goal is reached, the way along to the fortress's gate.
+static int santa_x_now(void) {
+    if (!won) return SANTA_X;
+    int gate = fort_left() + 24;
+    return SANTA_X + (gate - SANTA_X) * win_t / RIDE_FRAMES;
+}
+
 static int last_hearts = -1, last_score = -1, last_combo = -1, last_big = -1, last_secs = -1;
 
 static void mark_changes(void) {
@@ -514,7 +547,10 @@ static void mark_changes(void) {
     dirty_mark(0, ROAD_TOP + 2 * LANE_H - 3, GAME_W - 1, ROAD_TOP + 2 * LANE_H + 3);
     // Santa and the fireballs
     int sy = (int)santa_y - SANTA_H * ART;
-    dirty_mark(SANTA_X - 4, sy - 6, SANTA_FRONT + 6, (int)santa_y + 4);
+    int sx0 = santa_x_now();
+    dirty_mark(sx0 - 4, sy - 6, sx0 + (SANTA_FRONT - SANTA_X) + 6, (int)santa_y + 4);
+    dirty_mark(0, CANE_BASE - CANDY_CANE_HEIGHT, GAME_W - 1, CANE_BASE); // the candy canes scroll every tick
+    if (fort_show > 0) dirty_mark(fort_left(), FORT_Y, GAME_W - 1, FORT_Y + CANDY_FORTRESS_HEIGHT);
     for (int l = 0; l < LANES; l++) {
         int hx, hy;
         float fs;
@@ -639,6 +675,7 @@ void play_draw(uint16_t *buf, int y0, int rows) {
         sy = j[shake_t & 7][1];
     }
     draw_world(sx, sy);
+    for (int x = -(int)cane_off - CANE_GAP; x < GAME_W; x += CANE_GAP) sp_candy_cane(x + sx, CANE_BASE - CANDY_CANE_HEIGHT + sy);
     fires_draw(); // behind Santa and the elves
 
     // objects, back lane first so the front ones overlap them; Santa is in the lane he is heading for
@@ -650,9 +687,10 @@ void play_draw(uint16_t *buf, int y0, int rows) {
         if (fireball_at(l, &hx, &hy, &fs)) weapon_draw(hx + sx, hy + sy, fs); // in front of the elves, behind Santa
         if (l == santa_lane) {
             int top = (int)santa_y - SANTA_H * ART + sy;
-            sp_hero(hero, SANTA_X + sx, top, wheel);
+            sp_hero(hero, santa_x_now() + sx, top, wheel);
         }
     }
+    if (fort_show > 0) sp_candy_fortress(fort_left() + sx, FORT_Y + sy); // after Santa, so he rides into its gate
 
     // the weapons of the other houses fly in front of the elves
     if (flame_on) {

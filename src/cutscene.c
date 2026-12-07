@@ -12,7 +12,7 @@
 #include "sprites.h"
 
 #define HOLD_TICKS 150 // the end cutscene stays up for 5 s at 30 ticks a second before a press counts
-#define TEXT_Y 126     // the first line of words on the black screen, so the two lines are centred; the second goes 44 below
+#define TEXT_Y 118     // the first line of words on the black screen, so the two lines are centred; the second goes 50 below
 
 // Each scene has two steps: the words on a black screen (phase 0), then the picture alone (phase 1). A press moves from 0 to 1, and
 // another press from 1 moves on to the next scene.
@@ -138,8 +138,8 @@ void cutscene_draw(uint16_t *buf, int y0, int rows) {
         gfx_fill(0, 0, GAME_W, 3, houses[house_no].col);
         gfx_fill(0, GAME_H - 3, GAME_W, 3, houses[house_no].col);
         if (scene == 1 || scene == 2) sp_hero(hero_no, (GAME_W - 84) / 2, 40, 0); // the rider, above the words, background left transparent
-        gfx_text_centred(TEXT_Y, line1, COL_WHITE, &gothic_small);
-        gfx_text_centred(TEXT_Y + 44, line2, COL_WHITE, &gothic_small);
+        gfx_text_centred(TEXT_Y, line1, COL_WHITE, &gothic_medium);
+        gfx_text_centred(TEXT_Y + 50, line2, COL_WHITE, &gothic_medium);
     } else { // the picture alone
         const cs_art_t *art = cs_art[scene];
         if (art) {
