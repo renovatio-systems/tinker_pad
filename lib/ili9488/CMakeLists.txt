@@ -11,7 +11,7 @@ target_link_libraries(ili9488 PUBLIC font5x7 pico_stdlib hardware_spi hardware_d
 # The panel is only specified to about 20 MHz, so the higher settings are overclocks. If the picture
 # shows speckle, wrong colours or horizontal lines, pick a lower one. Commands still use the SPI
 # block at SPI_BAUD from src/config.h.
-set(ILI9488_PIXEL_MHZ "30" CACHE STRING "Pixel clock in MHz: 20, 25, 30 or 37.5")
+set(ILI9488_PIXEL_MHZ "37.5" CACHE STRING "Pixel clock in MHz: 20, 25, 30 or 37.5")
 set_property(CACHE ILI9488_PIXEL_MHZ PROPERTY STRINGS 20 25 30 37.5)
 if(ILI9488_PIXEL_MHZ STREQUAL "20")
     set(ILI9488_PIXEL_HZ 20000000)
