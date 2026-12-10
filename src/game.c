@@ -10,11 +10,16 @@
 
 // Screen areas. The title sits at the top, the legend at the bottom, and the
 // playfield in between.
+// The lower areas are measured from the bottom edge, so the same layout works on the 3.5" (480 x 320)
+// and the 2.2" (320 x 240). The values in the comments are for the 3.5".
 #define TITLE_Y     20
 #define PLAY_TOP    82
-#define PLAY_BOTTOM 258
-#define LEGEND_Y1   272
-#define LEGEND_Y2   296
+#define PLAY_BOTTOM (GAME_H - 62) // 258
+#define LEGEND_Y1   (GAME_H - 48) // 272
+#define LEGEND_Y2   (GAME_H - 24) // 296
+#define PAUSE_Y     ((PLAY_TOP + PLAY_BOTTOM) / 2 - 20) // 150
+// The legend's x positions were laid out for the 480-wide 3.5"; this scales them to the screen width.
+#define AT_X(x)     ((x) * GAME_W / 480)
 
 #define BOX_SIZE  24
 #define BOX_SPEED 6 // pixels per tick
@@ -119,14 +124,14 @@ void game_draw(uint16_t *buf, int y0, int rows) {
 
     fill(box_x, box_y, BOX_SIZE, BOX_SIZE, colours[colour]);
 
-    if (paused) text_centred(150, "PAUSED", COLOUR_TEXT, 3);
+    if (paused) text_centred(PAUSE_Y, "PAUSED", COLOUR_TEXT, 3);
 
     // Button legend: each label lights up while its button is held.
-    label(40, LEGEND_Y1, "UP", JOY_UP);
-    label(160, LEGEND_Y1, "DN", JOY_DOWN);
-    label(280, LEGEND_Y1, "LT", JOY_LEFT);
-    label(400, LEGEND_Y1, "RT", JOY_RIGHT);
-    label(60, LEGEND_Y2, "MID", JOY_MID);
-    label(200, LEGEND_Y2, "SET", JOY_SET);
-    label(340, LEGEND_Y2, "RST", JOY_RESET);
+    label(AT_X(40), LEGEND_Y1, "UP", JOY_UP);
+    label(AT_X(160), LEGEND_Y1, "DN", JOY_DOWN);
+    label(AT_X(280), LEGEND_Y1, "LT", JOY_LEFT);
+    label(AT_X(400), LEGEND_Y1, "RT", JOY_RIGHT);
+    label(AT_X(60), LEGEND_Y2, "MID", JOY_MID);
+    label(AT_X(200), LEGEND_Y2, "SET", JOY_SET);
+    label(AT_X(340), LEGEND_Y2, "RST", JOY_RESET);
 }
