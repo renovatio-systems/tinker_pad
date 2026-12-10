@@ -1,30 +1,36 @@
 // Turtle Smash: an armoured turtle walks the meadow and fires cannonballs at war-pigs
-// flying overhead. Each game has 100 balls; every pig hit scores. Ported from the
-// turtle-smash game, drawn with the Tinker Pad renderer and font.
+// flying overhead. Each game has 100 balls; every pig hit scores. The art and the
+// game are the turtle-smash originals (src/turtle_art.c, src/meadow_image.c,
+// src/intro_images.c), drawn with the Tinker Pad renderer and font.
 //
-// The game is laid out on a 320 x 240 grid and scaled to the panel with one whole
-// factor, so the same code fills the 2.2" (1:1) and the 3.5" (4:3) with square pixels.
+// The art is 320 x 240. It is drawn on a 320 x 240 design grid and scaled to the panel
+// with one whole factor, so the same pictures fill the 2.2" (1:1) and the 3.5" (4:3)
+// with square pixels.
 //
 // Buttons: LEFT/RIGHT walk, UP/DOWN aim, hold MID to charge and let go to fire.
-// SET starts the game and pauses it. RESET starts a new game.
+// SET skips the intro and pauses the game. RESET starts a new game.
 
 #include "game.h"
 
 #include <stdbool.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <string.h>
 
 #include "font5x7.h"
+#include "intro_images.h"
+#include "turtle_art.h"
+
+extern const uint16_t meadow_image[320 * 240];
 
 // ---- Layout -----------------------------------------------------------------------
-#define DW          320 // design width and height
+#define DW          320 // the art's size, in design pixels
 #define DH          240
 #define K(v)        ((v) * GAME_H / DH)     // design length -> panel pixels
 #define OX          ((GAME_W - K(DW)) / 2)  // centre the design on a wider panel
 #define SX(x)       (OX + K(x))
 #define SY(y)       K(y)
-#define TEXT_S      (GAME_H >= 300 ? 3 : 2) // HUD and story text, panel pixels per font pixel
-#define TITLE_S     (GAME_H >= 300 ? 5 : 3)
+#define TEXT_S      (GAME_H >= 300 ? 3 : 2) // HUD text, panel pixels per font pixel
 #define GROUND_Y    206                     // the grass line, design rows
 #define HUD_H       30                      // scoreboard strip at the top, design rows
 
@@ -33,35 +39,44 @@
 #define GRAVITY     36 // added to a ball's vy every tick, Q8 (0.14 px/tick^2)
 #define FP          8  // Q8 fixed point: ONE = 1 design pixel
 #define ONE         (1 << FP)
+#define BALL_R      5
 
 #define ANGLE_MIN    10 // degrees above horizontal
 #define ANGLE_MAX    65
 #define ANGLE_START  25
+#define AIM_STEP     1
 #define POWER_MIN    (3 * ONE) // Q8 pixels per tick
 #define POWER_MAX    (8 * ONE)
 #define CHARGE_TICKS 40        // holding MID this long gives full power
 #define RECOIL_PX    5         // barrel kick on firing, recovers 1 px per tick
-#define BARREL_LEN   22
 #define GUIDE_POINTS 8
 #define GUIDE_STEP   3         // ticks of flight between guide dots
 
 #define WALK_MAX     120 // turtle walks this far to the right of its start, design px
 #define WALK_PERIOD  2   // ticks per pixel walked
 #define WOBBLE_TICKS 6   // ticks per leg-wobble frame
-#define TURTLE_X     30  // starting x of the turtle's centre
 
-#define PIG_W        28
-#define PIG_H        18
+#define METER_DX 10 // power meter, relative to the turtle's walk offset
+#define METER_Y  62
+#define METER_W  52
+#define METER_H  8
+
+#define PIG_W        32
+#define PIG_H        22
 #define PIG_Y_MIN    (HUD_H + 6)
-#define PIG_Y_MAX    120
+#define PIG_Y_MAX    140
 #define PIG_VX_MIN   ONE // design px per tick, Q8
 #define PIG_VX_MAX   (2 * ONE)
 #define PIG_RESPAWN_MIN 15 // ticks before a pig that flew off comes back
 #define PIG_RESPAWN_MAX 45
 #define PIG_HIT_RESPAWN 45 // ticks after a hit
 
+#define TITLE_TICKS 90 // title picture: 3 s
+#define PANEL_TICKS 60 // each story panel: 2 s
+#define PANELS      4
+
 enum { SC_TITLE, SC_STORY, SC_PLAY };
-enum { BALL, FLASH, DUST, PORK };
+enum { OBJ_BALL, OBJ_FLASH, OBJ_DUST, OBJ_PORK };
 
 typedef struct {
     bool active;
@@ -81,10 +96,12 @@ static struct {
     uint32_t respawn_at;
 } pig;
 
+static uint16_t pig_px[2][PIG_H][PIG_W]; // two wing positions, 0 = transparent
+
 static obj_t objs[MAX_OBJS];
-static int scene, paused;
+static int scene, paused, panel;
 static uint32_t tick;
-static uint32_t title_t;
+static uint32_t scene_t;
 static int balls_left, hits;
 static bool guide_on;
 static uint32_t rng = 2463534242u;
@@ -111,6 +128,7 @@ static const uint16_t sin_q15[91] = {
     32052, 32166, 32270, 32365, 32449, 32524, 32588, 32643, 32688, 32723, 32748, 32763, 32768,
 };
 #define TRIG_SHIFT 15
+#define HALF_TRIG  (1 << (TRIG_SHIFT - 1))
 
 static int fx_sin(int deg) {
     deg %= 360;
@@ -147,41 +165,13 @@ static void dot(int x, int y, uint16_t c) { pfill(SX(x), SY(y), SX(x + 1), SY(y 
 
 static void drect(int x, int y, int w, int h, uint16_t c) { pfill(SX(x), SY(y), SX(x + w), SY(y + h), c); }
 
-// Filled circle. `top_only` keeps the upper half (the turtle's shell sits on the grass).
-static void dcircle(int cx, int cy, int r, uint16_t c, bool top_only) {
-    if (r <= 0) return;
-    for (int y = cy - r; y <= cy + r; y++) {
-        if (top_only && y > cy) break;
-        if (SY(y + 1) <= strip_y0 || SY(y) >= strip_y1) continue; // row not in this strip
-        for (int x = cx - r; x <= cx + r; x++) {
-            int dx = x - cx, dy = y - cy;
-            if (dx * dx + dy * dy <= r * r) dot(x, y, c);
-        }
-    }
-}
+// True if design row y has any panel row in this strip.
+static bool row_in_strip(int y) { return SY(y + 1) > strip_y0 && SY(y) < strip_y1; }
 
-// Filled triangle, design coordinates.
-static void dtri(int x0, int y0, int x1, int y1, int x2, int y2, uint16_t c) {
-    int minx = x0 < x1 ? (x0 < x2 ? x0 : x2) : (x1 < x2 ? x1 : x2);
-    int maxx = x0 > x1 ? (x0 > x2 ? x0 : x2) : (x1 > x2 ? x1 : x2);
-    int miny = y0 < y1 ? (y0 < y2 ? y0 : y2) : (y1 < y2 ? y1 : y2);
-    int maxy = y0 > y1 ? (y0 > y2 ? y0 : y2) : (y1 > y2 ? y1 : y2);
-    for (int y = miny; y <= maxy; y++) {
-        if (SY(y + 1) <= strip_y0 || SY(y) >= strip_y1) continue;
-        for (int x = minx; x <= maxx; x++) {
-            // Edge tests at the pixel centre, in doubled coordinates.
-            int px = 2 * x + 1, py = 2 * y + 1;
-            int e0 = (2 * x1 - 2 * x0) * (py - 2 * y0) - (2 * y1 - 2 * y0) * (px - 2 * x0);
-            int e1 = (2 * x2 - 2 * x1) * (py - 2 * y1) - (2 * y2 - 2 * y1) * (px - 2 * x1);
-            int e2 = (2 * x0 - 2 * x2) * (py - 2 * y2) - (2 * y0 - 2 * y2) * (px - 2 * x2);
-            bool neg = e0 < 0 || e1 < 0 || e2 < 0, pos = e0 > 0 || e1 > 0 || e2 > 0;
-            if (!(neg && pos)) dot(x, y, c);
-        }
-    }
-}
-
-// Text in the 5x7 font at panel position (x, y), `scale` times bigger.
-static void text(int x, int y, const char *s, uint16_t c, int scale) {
+// Text in the 5x7 font at panel position (x, y), `scale` times bigger, on a black box.
+static void text_bg(int x, int y, const char *s, uint16_t c, int scale) {
+    int w = (int)strlen(s) * 6 * scale;
+    pfill(x - 2, y - 2, x + w + 2, y + 7 * scale + 2, COLOR_BLACK);
     for (; *s; s++, x += 6 * scale) {
         const uint8_t *cols = font5x7_glyph(*s);
         for (int gx = 0; gx < 5; gx++)
@@ -196,8 +186,27 @@ static int text_width(const char *s, int scale) {
     return n ? n * 6 * scale - scale : 0;
 }
 
-static void text_centred(int y, const char *s, uint16_t c, int scale) {
-    text((GAME_W - text_width(s, scale)) / 2, y, s, c, scale);
+// Copies the part of a 320 x 240 picture that falls in this strip. Outside the picture, black.
+static void draw_picture(const uint16_t *img) {
+    for (int py = strip_y0; py < strip_y1; py++) {
+        int dy = py * DH / GAME_H;
+        uint16_t *row = strip + (py - strip_y0) * GAME_W;
+        for (int px = 0; px < GAME_W; px++) {
+            int dx = (px - OX) * DH / GAME_H;
+            row[px] = (px >= OX && px < OX + K(DW)) ? img[dy * DW + dx] : COLOR_BLACK;
+        }
+    }
+}
+
+// Draws a sprite whose transparent pixels are SPRITE_KEY, with its top-left at design (x0, y0).
+static void draw_sprite(const uint16_t *spr, int w, int h, int x0, int y0) {
+    for (int j = 0; j < h; j++) {
+        if (!row_in_strip(y0 + j)) continue;
+        for (int i = 0; i < w; i++) {
+            uint16_t c = spr[j * w + i];
+            if (c != SPRITE_KEY) dot(x0 + i, y0 + j, c);
+        }
+    }
 }
 
 // ---- Objects ----------------------------------------------------------------------
@@ -215,8 +224,8 @@ static obj_t *spawn(int kind, int x, int y, int vx, int vy, int r, int life) {
 // Launches a ball from the muzzle with the given velocity (Q8).
 static void launch(int x, int y, int vx, int vy) {
     if (balls_left <= 0) return;
-    spawn(FLASH, x, y, 0, 0, 9, 7);
-    obj_t *ball = spawn(BALL, x, y, vx, vy, 3, 0);
+    spawn(OBJ_FLASH, x, y, 0, 0, 9, 7);
+    obj_t *ball = spawn(OBJ_BALL, x, y, vx, vy, BALL_R, 0);
     if (!ball) return;
     ball->g = GRAVITY;
     balls_left--;
@@ -226,10 +235,10 @@ static void update_obj(obj_t *o) {
     o->x += o->vx;
     o->y += o->vy;
     bool dead = false;
-    if (o->kind == BALL) {
+    if (o->kind == OBJ_BALL) {
         o->vy += o->g;
         if ((o->y >> FP) >= GROUND_Y) {
-            spawn(DUST, o->x >> FP, GROUND_Y - 2, 0, -ONE / 8, 4, 11);
+            spawn(OBJ_DUST, o->x >> FP, GROUND_Y - 2, 0, -ONE / 8, 7, 11);
             dead = true;
         }
         if ((o->x >> FP) > DW + o->r || (o->x >> FP) < -o->r || (o->y >> FP) < -o->r) dead = true;
@@ -240,7 +249,92 @@ static void update_obj(obj_t *o) {
     if (dead) o->active = false;
 }
 
+// Colour of object `o` at offset (dx, dy) from its centre, or false if not covered.
+static bool obj_pixel(const obj_t *o, int dx, int dy, uint16_t *c) {
+    int d2 = dx * dx + dy * dy, r2 = o->r * o->r;
+    if (d2 > r2) return false;
+    switch (o->kind) {
+    case OBJ_BALL: {
+        int h = o->r / 3 + 1, hx = dx + h, hy = dy + h;
+        *c = (hx * hx + hy * hy <= h * h) ? COLOR_WHITE : RGB565(140, 140, 155);
+        return true;
+    }
+    case OBJ_FLASH:
+        *c = d2 * 3 < r2 ? COLOR_WHITE : (d2 * 3 < 2 * r2 ? COLOR_YELLOW : COLOR_ORANGE);
+        return true;
+    case OBJ_PORK:
+        *c = RGB565(255, 150, 180);
+        return true;
+    default:
+        *c = RGB565(120, 100, 70);
+        return true;
+    }
+}
+
+static void draw_objs(void) {
+    for (int i = 0; i < MAX_OBJS; i++) {
+        const obj_t *o = &objs[i];
+        if (!o->active) continue;
+        int cx = o->x >> FP, cy = o->y >> FP, r = o->r;
+        for (int y = cy - r; y <= cy + r; y++) {
+            if (!row_in_strip(y)) continue;
+            for (int x = cx - r; x <= cx + r; x++) {
+                uint16_t c;
+                if (obj_pixel(o, x - cx, y - cy, &c)) dot(x, y, c);
+            }
+        }
+    }
+}
+
 // ---- Pig --------------------------------------------------------------------------
+// The war-pig: a glowing-eyed pig with armoured wings, built once from code (the original art).
+static void build_pig(void) {
+    const uint16_t pink = RGB565(235, 80, 100), dark = RGB565(150, 35, 45),
+                   mouth = RGB565(20, 5, 6), wing = RGB565(165, 165, 175),
+                   wing_shade = RGB565(100, 100, 115), outline = RGB565(15, 4, 6),
+                   eye = RGB565(255, 25, 10), glow = RGB565(255, 170, 60);
+    for (int f = 0; f < 2; f++) {
+        uint16_t (*px)[PIG_W] = pig_px[f];
+        for (int y = 0; y < PIG_H; y++) {
+            for (int x = 0; x < PIG_W; x++) {
+                uint16_t c = 0;
+                int bx = x - 19, by = y - 13, hx = x - 8, hy = y - 13, sx = x - 2, sy = y - 14;
+                if (bx * bx * 49 + by * by * 121 <= 121 * 49) c = pink;           // body
+                if (hx * hx + hy * hy <= 49) c = pink;                            // head
+                if (sx * sx * 9 + sy * sy * 9 <= 81) c = mouth;                   // open, snarling mouth
+                if (y >= 3 && y <= 7 && x >= 5 + (y - 3) / 2 && x <= 9 - (y - 3) / 2) c = dark; // horn-like ear
+                if (y >= 19 && ((x >= 12 && x <= 14) || (x >= 24 && x <= 26))) c = dark;        // legs
+                if (((x == 30 || x == 31) && y >= 9 && y <= 12) || (x == 29 && y == 9) ||
+                    (x == 30 && y == 8) || (x == 31 && y == 8))
+                    c = dark; // curly tail
+                if (f == 0) { // wing up: tall triangle, shaded lower half
+                    int hw = y * 7 / 10;
+                    if (y <= 10 && x >= 19 - hw && x <= 19 + hw) c = y < 5 ? wing : wing_shade;
+                } else if (y >= 6 && y <= 10 && x >= 13 && x <= 27) { // wing down: flat
+                    c = y < 8 ? wing : wing_shade;
+                }
+                px[y][x] = c;
+            }
+        }
+        px[12][1] = COLOR_WHITE; px[12][3] = COLOR_WHITE; // bared fangs
+        px[11][6] = eye; px[11][7] = eye; px[12][6] = eye; px[12][7] = eye; // glowing eyes
+        px[11][6] = glow;
+        // Outline pass: transparent pixels next to the sprite become dark.
+        static uint16_t out[PIG_H][PIG_W];
+        for (int y = 0; y < PIG_H; y++) {
+            for (int x = 0; x < PIG_W; x++) {
+                out[y][x] = px[y][x];
+                if (px[y][x]) continue;
+                if ((x > 0 && px[y][x - 1]) || (x < PIG_W - 1 && px[y][x + 1]) ||
+                    (y > 0 && px[y - 1][x]) || (y < PIG_H - 1 && px[y + 1][x]))
+                    out[y][x] = outline;
+            }
+        }
+        for (int y = 0; y < PIG_H; y++)
+            for (int x = 0; x < PIG_W; x++) px[y][x] = out[y][x];
+    }
+}
+
 static void pig_launch(void) {
     pig.active = true;
     pig.fx = DW << FP;
@@ -259,7 +353,7 @@ static void pig_move(void) {
     pig.fx -= pig.vx;
     pig.age++;
     pig.x = pig.fx >> FP;
-    pig.y = pig.base_y + ((fx_sin(pig.age * 15) * 2 + (1 << (TRIG_SHIFT - 1))) >> TRIG_SHIFT);
+    pig.y = pig.base_y + ((fx_sin(pig.age * 15) * 2 + HALF_TRIG) >> TRIG_SHIFT);
     if (pig.x < -PIG_W) {
         pig.active = false;
         pig.respawn_at = tick + (uint32_t)rnd_range(PIG_RESPAWN_MIN, PIG_RESPAWN_MAX);
@@ -271,58 +365,44 @@ static void check_hits(void) {
     if (!pig.active) return;
     for (int i = 0; i < MAX_OBJS; i++) {
         obj_t *b = &objs[i];
-        if (!b->active || b->kind != BALL) continue;
-        int bx = b->x >> FP, by = b->y >> FP, m = b->r;
+        if (!b->active || b->kind != OBJ_BALL) continue;
+        int bx = b->x >> FP, by = b->y >> FP, m = b->r - 1;
         if (bx < pig.x - m || bx > pig.x + PIG_W + m || by < pig.y - m || by > pig.y + PIG_H + m) continue;
         int cx = pig.x + PIG_W / 2, cy = pig.y + PIG_H / 2;
         b->active = false;
         pig.active = false;
         pig.respawn_at = tick + PIG_HIT_RESPAWN;
         hits++;
-        spawn(FLASH, cx, cy, 0, 0, 12, 8);
+        spawn(OBJ_FLASH, cx, cy, 0, 0, 12, 8);
         for (int k = 0; k < 5; k++)
-            spawn(PORK, cx, cy, rnd_range(-ONE * 4 / 3, ONE * 4 / 3), rnd_range(-ONE * 4 / 3, ONE * 4 / 3), 2, 13);
+            spawn(OBJ_PORK, cx, cy, rnd_range(-ONE * 4 / 3, ONE * 4 / 3), rnd_range(-ONE * 4 / 3, ONE * 4 / 3), 4, 13);
         return;
     }
 }
 
 static void draw_pig(void) {
     if (!pig.active) return;
-    const int x = pig.x, y = pig.y;
-    const uint16_t pink = RGB565(235, 80, 100), dark = RGB565(150, 35, 45), red = RGB565(255, 25, 10),
-                   wing = RGB565(190, 190, 200), wing_shade = RGB565(120, 120, 135);
-    // Wings: up on one beat, down on the next.
-    if ((pig.age / 3) & 1) {
-        dtri(x + 10, y + 5, x + 22, y + 5, x + 16, y - 4, wing);
-    } else {
-        dtri(x + 10, y + 7, x + 24, y + 7, x + 17, y + 10, wing_shade);
-        dtri(x + 10, y + 4, x + 24, y + 4, x + 17, y + 9, wing);
+    const uint16_t(*spr)[PIG_W] = pig_px[(pig.age / 3) & 1];
+    for (int j = 0; j < PIG_H; j++) {
+        if (!row_in_strip(pig.y + j)) continue;
+        for (int i = 0; i < PIG_W; i++)
+            if (spr[j][i]) dot(pig.x + i, pig.y + j, spr[j][i]);
     }
-    dcircle(x + 14, y + 10, 8, pink, false); // body
-    dcircle(x + 5, y + 9, 6, pink, false);   // head, facing left
-    dtri(x + 4, y + 4, x + 7, y + 4, x + 5, y - 1, dark); // horn
-    drect(x + 10, y + 16, 2, 3, dark);       // legs
-    drect(x + 18, y + 16, 2, 3, dark);
-    dot(x + 2, y + 8, red);                  // glowing eyes
-    dot(x + 3, y + 8, red);
-    dot(x + 1, y + 11, COLOR_WHITE);         // fangs
 }
 
 // ---- Turtle -----------------------------------------------------------------------
 static int power_for(int c) { return POWER_MIN + (POWER_MAX - POWER_MIN) * c / CHARGE_TICKS; }
 
-static int turtle_cx(void) { return TURTLE_X + walk; }
-
 static void pivot(int *px, int *py) {
-    *px = turtle_cx() + 2;
-    *py = GROUND_Y - 18;
+    *px = PIVOT_X + walk;
+    *py = PIVOT_Y + step_y;
 }
 
 static void muzzle(int *mx, int *my) {
     int px, py;
     pivot(&px, &py);
-    *mx = px + ((BARREL_LEN * fx_cos(angle) + (1 << (TRIG_SHIFT - 1))) >> TRIG_SHIFT);
-    *my = py - ((BARREL_LEN * fx_sin(angle) + (1 << (TRIG_SHIFT - 1))) >> TRIG_SHIFT);
+    *mx = px + ((BARREL_LEN * fx_cos(angle) + HALF_TRIG) >> TRIG_SHIFT);
+    *my = py - ((BARREL_LEN * fx_sin(angle) + HALF_TRIG) >> TRIG_SHIFT);
 }
 
 static void velocity(int power, int *vx, int *vy) {
@@ -330,46 +410,43 @@ static void velocity(int power, int *vx, int *vy) {
     *vy = -((power * fx_sin(angle)) >> TRIG_SHIFT);
 }
 
-static void draw_turtle(void) {
-    const int cx = turtle_cx();
-    const uint16_t shell = RGB565(30, 100, 50), shell_hi = RGB565(90, 160, 90), head = RGB565(120, 170, 80),
-                   leg = RGB565(70, 120, 60), barrel = RGB565(60, 60, 70), barrel_hi = RGB565(120, 120, 135);
-    // Legs, alternating while walking.
-    drect(cx - 9, GROUND_Y - 4 + step_y, 5, 4, leg);
-    drect(cx + 4, GROUND_Y - 4 - step_y, 5, 4, leg);
-    // Shell with three lighter plates.
-    dcircle(cx, GROUND_Y - 4, 14, shell, true);
-    dcircle(cx - 5, GROUND_Y - 12, 3, shell_hi, false);
-    dcircle(cx + 3, GROUND_Y - 14, 3, shell_hi, false);
-    dcircle(cx - 1, GROUND_Y - 7, 2, shell_hi, false);
-    // Head, facing the aim side.
-    dcircle(cx + 15, GROUND_Y - 10, 5, head, false);
-    dot(cx + 17, GROUND_Y - 11, COLOR_WHITE);
-    dot(cx + 18, GROUND_Y - 11, COLOR_BLACK);
-    // Barrel: pivots on the shell and kicks back by the recoil.
+// The barrel sprite is drawn horizontally; for each design pixel, find the sprite pixel that
+// lands on it after the turn and the recoil.
+static void draw_barrel(void) {
     int px, py;
     pivot(&px, &py);
     int c = fx_cos(angle), s = fx_sin(angle);
-    int len = BARREL_LEN - recoil;
-    for (int t = 4; t <= len; t++) {
-        int bx = px + ((t * c + (1 << (TRIG_SHIFT - 1))) >> TRIG_SHIFT);
-        int by = py - ((t * s + (1 << (TRIG_SHIFT - 1))) >> TRIG_SHIFT);
-        dcircle(bx, by, 2, barrel, false);
-    }
-    int mx, my;
-    muzzle(&mx, &my);
-    dcircle(mx, my, 1, barrel_hi, false);
-    // Power meter, while charging.
-    if (charging) {
-        int mxl = cx - 16, myt = GROUND_Y - 34;
-        drect(mxl - 1, myt - 1, 34, 6, COLOR_BLACK);
-        drect(mxl, myt, 32, 4, RGB565(60, 60, 60));
-        drect(mxl, myt, 32 * charge / CHARGE_TICKS, 4, charge >= CHARGE_TICKS ? COLOR_RED : COLOR_YELLOW);
+    const int reach = BARREL_U0 + BARREL_W + BARREL_VH + 2 + BARREL_LEN; // generous bound
+    for (int y = py - reach; y <= py + reach; y++) {
+        if (!row_in_strip(y)) continue;
+        int dy = y - py;
+        for (int x = px - reach; x <= px + reach; x++) {
+            int dx = x - px;
+            int u = (dx * c - dy * s + HALF_TRIG) >> TRIG_SHIFT;
+            int v = (dx * s + dy * c + HALF_TRIG) >> TRIG_SHIFT;
+            int i = u + recoil - BARREL_U0, j = v + BARREL_VH;
+            if (i < 0 || i >= BARREL_W || j < 0 || j >= BARREL_H) continue;
+            uint16_t col = turtle_barrel[j][i];
+            if (col != SPRITE_KEY) dot(x, y, col);
+        }
     }
 }
 
+// The power meter, shown while MID is held. Green, then yellow, then red as it fills.
+static void draw_meter(void) {
+    if (!charging) return;
+    int x = METER_DX + walk, fill = (METER_W - 4) * charge / CHARGE_TICKS;
+    uint16_t col = charge * 100 < 50 * CHARGE_TICKS   ? RGB565(60, 220, 60)
+                   : charge * 100 < 85 * CHARGE_TICKS ? RGB565(255, 220, 0)
+                                                      : RGB565(255, 60, 40);
+    drect(x, METER_Y, METER_W, METER_H, RGB565(230, 230, 230));
+    drect(x + 1, METER_Y + 1, METER_W - 2, METER_H - 2, RGB565(20, 20, 30));
+    drect(x + 2, METER_Y + 2, fill, METER_H - 4, col);
+}
+
 // Dots of the arc a ball would fly with `power`, using the ball's own maths.
-static void draw_guide(int power) {
+static int guide_x[GUIDE_POINTS], guide_y[GUIDE_POINTS];
+static void predict(int power) {
     int x, y, vx, vy;
     muzzle(&x, &y);
     velocity(power, &vx, &vy);
@@ -381,42 +458,21 @@ static void draw_guide(int power) {
         y += vy;
         vy += GRAVITY;
         if (t % GUIDE_STEP == 0) {
-            dot(x >> FP, y >> FP, COLOR_WHITE);
+            guide_x[n] = x >> FP;
+            guide_y[n] = y >> FP;
             n++;
         }
     }
 }
 
-// ---- Game flow --------------------------------------------------------------------
-// Puts the turtle, the balls and the pig back to the start of a game.
-static void start_game(void) {
-    for (int i = 0; i < MAX_OBJS; i++) objs[i].active = false;
-    balls_left = START_BALLS;
-    hits = 0;
-    pig.active = false;
-    pig.respawn_at = tick;
-    walk = walk_ticks = step_y = 0;
-    angle = ANGLE_START;
-    recoil = 0;
-    charging = false;
-    charge = 0;
-    paused = 0;
-    scene = SC_PLAY;
-}
-
-void game_init(void) {
-    tick = 0;
-    title_t = 0;
-    guide_on = true; // the aim guide only shows in the first game
-    scene = SC_TITLE;
-    start_game();
-    scene = SC_TITLE;
+static void draw_guide(void) {
+    for (int i = 0; i < GUIDE_POINTS; i++) drect(guide_x[i], guide_y[i], 2, 2, RGB565(220, 230, 255));
 }
 
 // The turtle: walk, aim, charge, fire. Returns true when a ball leaves the barrel.
 static bool turtle_step(uint8_t held, uint8_t pressed, uint8_t released) {
-    if (held & JOY_UP) angle++;
-    if (held & JOY_DOWN) angle--;
+    if (held & JOY_UP) angle += AIM_STEP;
+    if (held & JOY_DOWN) angle -= AIM_STEP;
     angle = clampi(angle, ANGLE_MIN, ANGLE_MAX);
 
     int dir = ((held & JOY_RIGHT) ? 1 : 0) - ((held & JOY_LEFT) ? 1 : 0);
@@ -452,8 +508,43 @@ static bool turtle_step(uint8_t held, uint8_t pressed, uint8_t released) {
     return fired;
 }
 
+// ---- Game flow --------------------------------------------------------------------
+// Puts the turtle, the balls and the pig back to the start of a game.
+static void start_game(void) {
+    for (int i = 0; i < MAX_OBJS; i++) objs[i].active = false;
+    balls_left = START_BALLS;
+    hits = 0;
+    pig.active = false;
+    pig.respawn_at = tick;
+    walk = walk_ticks = step_y = 0;
+    angle = ANGLE_START;
+    recoil = 0;
+    charging = false;
+    charge = 0;
+    paused = 0;
+    scene = SC_PLAY;
+    scene_t = 0;
+    if (guide_on) predict(last_power);
+}
+
+void game_init(void) {
+    static bool built;
+    if (!built) {
+        build_pig();
+        built = true;
+    }
+    tick = 0;
+    scene = SC_TITLE;
+    scene_t = 0;
+    panel = 0;
+    guide_on = true; // the aim guide only shows in the first game
+    start_game();
+    scene = SC_TITLE;
+}
+
 static void play_tick(uint8_t held, uint8_t pressed, uint8_t released) {
-    turtle_step(held, pressed, released);
+    turtle_step(held, pressed, released); // launches the ball itself
+    if (guide_on) predict(charging ? power_for(charge) : last_power);
     for (int i = 0; i < MAX_OBJS; i++)
         if (objs[i].active) update_obj(&objs[i]);
     pig_move();
@@ -464,6 +555,7 @@ void game_update(uint8_t held, uint8_t pressed) {
     static uint8_t last_held;
     uint8_t released = last_held & ~held;
     last_held = held;
+    tick++;
 
     if (pressed & JOY_RESET) {
         if (scene == SC_PLAY) {
@@ -472,16 +564,25 @@ void game_update(uint8_t held, uint8_t pressed) {
         }
         return;
     }
+
+    bool skip = (pressed & (JOY_SET | JOY_MID)) != 0;
     switch (scene) {
     case SC_TITLE:
-        title_t++;
-        if (pressed & (JOY_SET | JOY_MID)) scene = SC_STORY;
+        scene_t++;
+        if (skip || scene_t >= TITLE_TICKS) {
+            scene = SC_STORY;
+            panel = 0;
+            scene_t = 0;
+        }
         break;
     case SC_STORY:
-        if (pressed & (JOY_SET | JOY_MID)) start_game();
+        scene_t++;
+        if (skip || scene_t >= PANEL_TICKS) {
+            scene_t = 0;
+            if (++panel >= PANELS) start_game();
+        }
         break;
     case SC_PLAY:
-        tick++;
         if (pressed & JOY_SET) paused = !paused;
         if (paused) break;
         play_tick(held, pressed, released);
@@ -490,97 +591,43 @@ void game_update(uint8_t held, uint8_t pressed) {
 }
 
 // ---- Drawing the frame ------------------------------------------------------------
-static const uint16_t SKY = RGB565(12, 16, 44);
-static const uint16_t GRASS_A = RGB565(40, 120, 50), GRASS_B = RGB565(32, 100, 42);
-static const uint16_t HUD_BG = RGB565(0, 0, 0);
-
-// Fixed stars, design coordinates.
-static const int16_t stars[][2] = {
-    {12, 40}, {48, 70}, {90, 36}, {140, 60}, {190, 44}, {230, 80}, {270, 52}, {306, 34},
-    {70, 96}, {160, 110}, {250, 120}, {300, 100}, {24, 140}, {200, 150},
-};
-
-// The night sky, stars and grass. The scoreboard strip is drawn only on the play screen.
-static void draw_background(bool play) {
-    pfill(0, strip_y0, GAME_W, strip_y1, SKY);
-    for (unsigned i = 0; i < sizeof stars / sizeof stars[0]; i++) dot(stars[i][0], stars[i][1], RGB565(150, 150, 190));
-    for (int y = GROUND_Y; y < DH; y++) // grass in bands of 4 rows
-        pfill(0, SY(y), GAME_W, SY(y + 1), ((y - GROUND_Y) / 4) & 1 ? GRASS_A : GRASS_B);
-    if (play) pfill(0, 0, GAME_W, SY(HUD_H), HUD_BG);
-}
-
 static void draw_hud(void) {
     char balls[24], hit[24];
     snprintf(balls, sizeof balls, "BALLS %3d", balls_left);
     snprintf(hit, sizeof hit, "HITS %3d", hits);
     int y = (SY(HUD_H) - 7 * TEXT_S) / 2;
-    text(OX + 4, y, balls, balls_left ? COLOR_YELLOW : COLOR_RED, TEXT_S);
-    text(GAME_W - text_width(hit, TEXT_S) - OX - 4, y, hit, COLOR_GREEN, TEXT_S);
-    if (!balls_left) text_centred(SY(HUD_H) + 4, "OUT OF BALLS - PRESS RESET", COLOR_GREY, TEXT_S > 2 ? 2 : 1);
-}
-
-static void draw_obj(const obj_t *o) {
-    int cx = o->x >> FP, cy = o->y >> FP;
-    switch (o->kind) {
-    case BALL:
-        dcircle(cx, cy, o->r, RGB565(140, 140, 155), false);
-        dot(cx - 1, cy - 1, COLOR_WHITE);
-        break;
-    case FLASH:
-        dcircle(cx, cy, o->r, COLOR_ORANGE, false);
-        dcircle(cx, cy, o->r * 2 / 3, COLOR_YELLOW, false);
-        dcircle(cx, cy, o->r / 3, COLOR_WHITE, false);
-        break;
-    case PORK:
-        drect(cx, cy, 2, 2, RGB565(255, 150, 180));
-        break;
-    default:
-        dcircle(cx, cy, o->r, RGB565(120, 100, 70), false);
-        break;
+    text_bg(OX + K(4), y, balls, balls_left ? COLOR_YELLOW : COLOR_RED, TEXT_S);
+    text_bg(OX + K(DW - 4) - text_width(hit, TEXT_S), y, hit, COLOR_GREEN, TEXT_S);
+    if (!balls_left) {
+        const char *msg = "  OUT OF BALLS - PRESS RESET  ";
+        text_bg((GAME_W - text_width(msg, 1)) / 2, SY(20), msg, COLOR_GREY, 1);
     }
 }
 
 static void draw_play(void) {
-    draw_background(true);
-    if (guide_on && balls_left > 0) draw_guide(charging ? power_for(charge) : last_power);
+    // Same order as the original: turtle, pig, balls, then the meter, the guide and the HUD on top.
+    draw_picture(meadow_image);
+    draw_sprite(&turtle_body[0][0], TURTLE_W, TURTLE_H, TURTLE_X0 + walk, TURTLE_Y0 + step_y);
+    draw_barrel();
     draw_pig();
-    for (int i = 0; i < MAX_OBJS; i++)
-        if (objs[i].active) draw_obj(&objs[i]);
-    draw_turtle();
+    draw_objs();
+    draw_meter();
+    if (guide_on && balls_left > 0) draw_guide();
     draw_hud();
-    if (paused) text_centred(GAME_H / 2 - 8 * TITLE_S / 2, "PAUSED", COLOR_WHITE, TITLE_S - 1);
+    if (paused) text_bg((GAME_W - text_width("PAUSED", 3)) / 2, GAME_H / 2 - 10, "PAUSED", COLOR_WHITE, 3);
 }
 
-static void draw_title(void) {
-    draw_background(false);
-    text_centred(GAME_H / 5, "TURTLE", COLOR_GREEN, TITLE_S);
-    text_centred(GAME_H / 5 + 9 * TITLE_S, "SMASH", COLOR_ORANGE, TITLE_S);
-    if ((title_t / 15) & 1) text_centred(GAME_H * 3 / 4, "PRESS SET", COLOR_WHITE, TEXT_S);
-}
-
-static void draw_story(void) {
-    static const char *const lines[] = {
-        "THE WAR-PIGS ARE BACK.",
-        "THEY FLY OVER THE MEADOW",
-        "IN A MENACING LINE.",
-        "ONE TURTLE, ONE CANNON.",
-        "100 BALLS. SMASH THEM.",
-        "",
-        "PRESS SET TO START",
-    };
-    draw_background(false);
-    int y = GAME_H / 8, step = 9 * TEXT_S;
-    for (unsigned i = 0; i < sizeof lines / sizeof lines[0]; i++, y += step)
-        text_centred(y, lines[i], i == 6 ? COLOR_WHITE : COLOR_YELLOW, TEXT_S);
-}
+static const uint16_t *const panels[PANELS] = {
+    story_top_left, story_top_right, story_bottom_left, story_bottom_right,
+};
 
 void game_draw(uint16_t *buf, int y0, int rows) {
     strip = buf;
     strip_y0 = y0;
     strip_y1 = y0 + rows;
     switch (scene) {
-    case SC_TITLE: draw_title(); break;
-    case SC_STORY: draw_story(); break;
+    case SC_TITLE: draw_picture(title_image); break;
+    case SC_STORY: draw_picture(panels[panel]); break;
     default: draw_play(); break;
     }
 }
