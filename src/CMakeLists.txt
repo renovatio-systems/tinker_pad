@@ -1,4 +1,4 @@
-add_executable(tinker_pad main.c game.c input.c led.c)
+add_executable(tinker_pad main.c game.c input.c led.c meadow_image.c turtle_art.c intro_images.c)
 
 pico_generate_pio_header(tinker_pad ${CMAKE_CURRENT_LIST_DIR}/ws2812.pio)
 
