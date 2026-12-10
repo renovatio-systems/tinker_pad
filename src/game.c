@@ -17,6 +17,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "fireball.h"
 #include "font5x7.h"
 #include "intro_images.h"
 #include "turtle_art.h"
@@ -254,11 +255,6 @@ static bool obj_pixel(const obj_t *o, int dx, int dy, uint16_t *c) {
     int d2 = dx * dx + dy * dy, r2 = o->r * o->r;
     if (d2 > r2) return false;
     switch (o->kind) {
-    case OBJ_BALL: {
-        int h = o->r / 3 + 1, hx = dx + h, hy = dy + h;
-        *c = (hx * hx + hy * hy <= h * h) ? COLOR_WHITE : RGB565(140, 140, 155);
-        return true;
-    }
     case OBJ_FLASH:
         *c = d2 * 3 < r2 ? COLOR_WHITE : (d2 * 3 < 2 * r2 ? COLOR_YELLOW : COLOR_ORANGE);
         return true;
@@ -275,6 +271,10 @@ static void draw_objs(void) {
     for (int i = 0; i < MAX_OBJS; i++) {
         const obj_t *o = &objs[i];
         if (!o->active) continue;
+        if (o->kind == OBJ_BALL) { // the cannonball is the fireball, its head at the ball
+            fireball_draw(strip, strip_y0, strip_y1 - strip_y0, SX(o->x >> FP), SY(o->y >> FP), (float)GAME_H / DH);
+            continue;
+        }
         int cx = o->x >> FP, cy = o->y >> FP, r = o->r;
         for (int y = cy - r; y <= cy + r; y++) {
             if (!row_in_strip(y)) continue;
@@ -531,6 +531,7 @@ void game_init(void) {
     static bool built;
     if (!built) {
         build_pig();
+        fireball_init();
         built = true;
     }
     tick = 0;
@@ -544,11 +545,15 @@ void game_init(void) {
 
 static void play_tick(uint8_t held, uint8_t pressed, uint8_t released) {
     turtle_step(held, pressed, released); // launches the ball itself
+    fireball_tick();
     if (guide_on) predict(charging ? power_for(charge) : last_power);
     for (int i = 0; i < MAX_OBJS; i++)
         if (objs[i].active) update_obj(&objs[i]);
     pig_move();
     check_hits();
+    bool ball_up = false;
+    for (int i = 0; i < MAX_OBJS; i++) ball_up |= objs[i].active && objs[i].kind == OBJ_BALL;
+    fireball_want(ball_up);
 }
 
 void game_update(uint8_t held, uint8_t pressed) {
