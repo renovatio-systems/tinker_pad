@@ -17,7 +17,12 @@
 #   SERIAL_PORT    (default /dev/ttyACM0)
 #   DRIVE          (default /run/media/$USER/RP2350)
 #   BUILD_DIR      (default b2350)
-#   PIXEL_MHZ      pixel clock: 20, 25, 30 or 37.5 (default: the CMake default, 30)
+#   DISPLAY_SIZE   the panel fitted: 3.5 (ILI9488, 480 x 320, the default) or 2.2 (ILI9341, 320 x 240)
+#   PIXEL_MHZ      pixel clock: 10, 15, 20, 25, 30 or 37.5 (default: 30 for the 3.5, 15 for the 2.2)
+#
+# Examples:
+#   ./tinker_pad.sh                                      build and load the 3.5" firmware
+#   DISPLAY_SIZE=2.2 BUILD_DIR=b2350_2p2 ./tinker_pad.sh build   build the 2.2" firmware
 #   PICOTOOL_FETCH_FROM_GIT_PATH  (default ~/.cache/tinker_pad/picotool)
 
 set -euo pipefail
@@ -29,7 +34,13 @@ PICO_BOARD="${PICO_BOARD:-pico2}"
 SERIAL_PORT="${SERIAL_PORT:-/dev/ttyACM0}"
 DRIVE="${DRIVE:-/run/media/${USER:-skb}/RP2350}"
 BUILD_DIR="${BUILD_DIR:-b2350}"
+DISPLAY_SIZE="${DISPLAY_SIZE:-3.5}"
+PIXEL_MHZ="${PIXEL_MHZ:-}"
 UF2="${UF2:-}"
+case "$DISPLAY_SIZE" in
+    3.5|2.2) ;;
+    *) printf 'error: DISPLAY_SIZE must be 3.5 or 2.2 (got %s)\n' "$DISPLAY_SIZE" >&2; exit 2 ;;
+esac
 # Find the firmware image (build/src/tinker_pad.uf2).
 find_uf2() {
     if [ -n "$UF2" ] && [ -f "$UF2" ]; then return 0; fi
@@ -53,12 +64,15 @@ do_clean() {
 }
 
 do_configure() {
-    say "configuring $BUILD_DIR for $PICO_BOARD"
-    cmake -S . -B "$BUILD_DIR" -DPICO_BOARD="$PICO_BOARD" ${PIXEL_MHZ:+-DILI9488_PIXEL_MHZ="$PIXEL_MHZ"} >/dev/null
+    say "configuring $BUILD_DIR for $PICO_BOARD, $DISPLAY_SIZE inch display"
+    # The pixel clock is set every time, so an empty PIXEL_MHZ falls back to the panel's default.
+    cmake -S . -B "$BUILD_DIR" -DPICO_BOARD="$PICO_BOARD" -DTINKER_DISPLAY="$DISPLAY_SIZE" \
+        -DILI9488_PIXEL_MHZ="$PIXEL_MHZ" >/dev/null
 }
 
 do_build() {
-    [ -f "$BUILD_DIR/CMakeCache.txt" ] || do_configure
+    # Always configure, so a changed DISPLAY_SIZE or PIXEL_MHZ takes effect in an existing build folder.
+    do_configure
     say "building"
     cmake --build "$BUILD_DIR" -j"$(nproc)"
     find_uf2 || die "build finished but no .uf2 found in $BUILD_DIR/src"

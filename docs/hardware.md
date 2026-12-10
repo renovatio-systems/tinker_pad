@@ -4,7 +4,7 @@
 
 | Part | Details |
 |---|---|
-| Display | 3.5" SPI TFT, **ILI9488**, **480 × 320** landscape, 18-bit colour over SPI, 3.3 V logic |
+| Display | 3.5" SPI TFT, **ILI9488**, **480 × 320** landscape, 18-bit colour over SPI, 3.3 V logic. Or a 2.2" SPI TFT, **ILI9341**, 240 × 320 panel run landscape as **320 × 240**, 16-bit colour over SPI. The build picks one (see below). |
 | MCU board | Generic **"RP2040 USB" stick**: RP2040-B2, 12 MHz crystal, W25Q32JV 4 MB QSPI flash, USB-A plug, BOOT and RST buttons |
 
 ![RP2040 USB stick](images/rp2040_board.jpg)
@@ -58,18 +58,35 @@ Seven buttons, each switching its GPIO to GND (see [`src/config.h`](../src/confi
 | SET | GP0 |
 | RESET | GP8 |
 
+## Choosing the panel
+
+The panel is a build-time choice. The default is the 3.5" ILI9488:
+
+```
+./tinker_pad.sh build                                      # 3.5", 480 x 320
+DISPLAY_SIZE=2.2 BUILD_DIR=b2350_2p2 ./tinker_pad.sh build # 2.2", ILI9341, 320 x 240
+```
+
+Under the hood this is `cmake -DTINKER_DISPLAY=3.5` or `-DTINKER_DISPLAY=2.2`. It sets the screen size,
+the controller's init table and the pixel format. The game lays itself out from the screen size, so the
+same code runs on both. Use a separate build folder for each panel, so their settings don't mix.
+
+The 2.2" build assumes the same wiring as the 3.5" (the pins in `src/config.h`). Check that against your
+module before flashing.
+
 ## Settings to check on the panel
 
-The firmware uses these defaults from the ILI9488 driver. Run the diagnostic first
+The firmware uses these defaults from the driver. Run the diagnostic first
 (hold MID while powering on) to confirm them:
 
 - **Orientation and colour order** (`ILI9488_MADCTL` in `lib/ili9488/include/ili9488.h`,
-  currently 0x28, landscape BGR). Mirrored or upside-down output: try 0xE8. Swapped red
+  currently 0x28, landscape BGR, for both panels). Mirrored or upside-down output: try 0xE8. Swapped red
   and blue: clear the BGR bit (0x08).
-- **SPI clock.** Commands use `SPI_BAUD` in `src/config.h`. The picture itself goes out through a PIO
-  state machine at the pixel clock, chosen when you configure the build: `cmake -DILI9488_PIXEL_MHZ=20`
-  (or 25, 30, 37.5; the default is 30). The panel is rated for about 20 MHz, so the faster settings are
-  overclocks. If the picture is noisy or has lines, pick a lower one.
+- **SPI clock.** Commands use `SPI_BAUD` in `src/config.h`: 20 MHz on the 3.5", 15 MHz on the 2.2" (the
+  ILI9341's write cycle limit). The picture itself goes out through a PIO state machine at the pixel clock,
+  chosen when you configure the build: `cmake -DILI9488_PIXEL_MHZ=20` (or 10, 15, 20, 25, 30, 37.5). The
+  default is 30 on the 3.5" and 15 on the 2.2". Anything above the panel's rating is an overclock. If the
+  picture is noisy or has lines, pick a lower one.
 - **Frame rate.** A full frame is 460 KB, so the firmware sends only the strips that
   changed. Fast-moving pictures will still update at a few frames a second.
 

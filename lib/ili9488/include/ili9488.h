@@ -5,9 +5,18 @@
 #include <stdint.h>
 #include "hardware/spi.h"
 
-// Landscape orientation: 480 x 320.
+// The panel is chosen at build time (TINKER_DISPLAY, see lib/ili9488/CMakeLists.txt). Both are landscape.
+#if defined(TINKER_DISPLAY_2_2)
+// 2.2" ILI9341: 240 x 320 native, shown 320 x 240 with the landscape MADCTL below. 16-bit pixels.
+#define ILI9488_WIDTH  320
+#define ILI9488_HEIGHT 240
+#define ILI9488_BYTES_PER_PIXEL 2
+#else
+// 3.5" ILI9488: 480 x 320. 18-bit pixels over SPI, three bytes each.
 #define ILI9488_WIDTH  480
 #define ILI9488_HEIGHT 320
+#define ILI9488_BYTES_PER_PIXEL 3
+#endif
 
 // Memory access control (0x36). 0x28 = MV | BGR (landscape, header on the left).
 // If the image is mirrored or upside down try 0xE8 (MX | MY | MV | BGR).
@@ -30,13 +39,17 @@
 #define COLOR_ORANGE RGB565(255, 140, 0)
 #define COLOR_GREY   RGB565(120, 120, 120)
 
-// The panel takes 18-bit pixels over SPI: three bytes per pixel, R G B with the
-// low two (green: low two of six) bits ignored. Packs one RGB565 colour that way.
-#define ILI9488_BYTES_PER_PIXEL 3
+// Packs one RGB565 colour into the bytes the panel takes. The 3.5" takes 18-bit pixels over SPI: R G B
+// with the low two (green: low two of six) bits ignored. The 2.2" takes the 16-bit RGB565 as it is.
 static inline void ili9488_pack(uint16_t c, uint8_t *out) {
+#if ILI9488_BYTES_PER_PIXEL == 2
+    out[0] = c >> 8;
+    out[1] = c & 0xFF;
+#else
     out[0] = (c >> 8) & 0xF8;
     out[1] = (c >> 3) & 0xFC;
     out[2] = (c << 3) & 0xF8;
+#endif
 }
 
 typedef struct {
