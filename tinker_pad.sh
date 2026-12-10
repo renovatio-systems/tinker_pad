@@ -18,7 +18,7 @@
 #   DRIVE          (default /run/media/$USER/RP2350)
 #   BUILD_DIR      (default b2350)
 #   DISPLAY_SIZE   the panel fitted: 3.5 (ILI9488, 480 x 320, the default) or 2.2 (ILI9341, 320 x 240)
-#   PIXEL_MHZ      pixel clock: 10, 15, 20, 25, 30 or 37.5 (default: 30 for the 3.5, 15 for the 2.2)
+#   PIXEL_MHZ      pixel clock: 10, 15, 20, 25, 30 or 37.5 (default: 37.5 on this branch)
 #
 # Examples:
 #   ./tinker_pad.sh                                      build and load the 3.5" firmware
@@ -35,7 +35,7 @@ SERIAL_PORT="${SERIAL_PORT:-/dev/ttyACM0}"
 DRIVE="${DRIVE:-/run/media/${USER:-skb}/RP2350}"
 BUILD_DIR="${BUILD_DIR:-b2350}"
 DISPLAY_SIZE="${DISPLAY_SIZE:-3.5}"
-PIXEL_MHZ="${PIXEL_MHZ:-}"
+PIXEL_MHZ="${PIXEL_MHZ:-37.5}"
 UF2="${UF2:-}"
 case "$DISPLAY_SIZE" in
     3.5|2.2) ;;
