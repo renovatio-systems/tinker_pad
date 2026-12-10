@@ -1,6 +1,6 @@
 # tinker_pad
 
-A starter kit for a game or gadget on the Tinker Pad. Out of the box it runs a small demo: a title, a box you move with the joystick, and a button legend that lights up while you hold each button. Replace `src/game.c` with your own game. Holding MID while you power the board on shows a display test (colour bands, then solid colours) that helps you check the wiring.
+Turtle Smash, ported from the turtle-smash game onto the Tinker Pad. An armoured turtle walks the meadow and fires cannonballs at war-pigs flying overhead. Each game gives you 100 balls, and every pig you hit scores. The game is in `src/game.c`, and it runs on both the 3.5" and the 2.2" panel. Holding MID while you power the board on still shows the display test (colour bands, then solid colours) to check the wiring.
 
 <p align="center">
   <img src="docs/game/title.png" alt="Title screen" width="48%">
@@ -15,7 +15,8 @@ Tinker Pad is an RP2040 or RP2350 USB stick with a 3.5" ILI9488 display (480 × 
 
 | Button | Action |
 |---|---|
-| UP / DOWN / LEFT / RIGHT | Move the box |
-| MID | Change the box's colour |
-| SET | Pause and resume |
-| RST | Reset the canvas |
+| LEFT / RIGHT | Walk the turtle |
+| UP / DOWN | Aim the cannon (10° to 65°) |
+| MID (hold, then release) | Charge the power, then fire |
+| SET | Start from the title and the story; pause and resume |
+| RST | New game |
